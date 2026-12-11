@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Демиург — прототип v33</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; }
+  body {
+    font-family:'Segoe UI', system-ui, sans-serif;
+    background:#050510; color:#e8e8f0; user-select:none;
+  }
+  /* ===== TELEGRAM MINI APP: safe-area ===== */
+  :root { --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+          --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px); }
+  .screen { padding-top:calc(16px + var(--sat)); padding-bottom:calc(16px + var(--sab));
+            padding-left:calc(16px + var(--sal)); padding-right:calc(16px + var(--sar)); }
+  .gal-top { top:calc(12px + var(--sat)); left:calc(12px + var(--sal)); right:calc(12px + var(--sar)); }
+  .gal-bottom { bottom:calc(14px + var(--sab)); }
+  #toast { bottom:calc(18% + var(--sab)); }
+  #stars { position:fixed; inset:0; z-index:0; }
+  .screen { position:fixed; inset:0; z-index:1; display:none; flex-direction:column; padding:16px; }
+  .screen.on { display:flex; }
+
+  /* ===== ШКАЛЫ ===== */
+  .scales { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+  .scale-row { display:flex; align-items:center; gap:8px; }
+  .scale-name { font-size:11px; width:86px; color:#aab; letter-spacing:.5px; }
+  .scale-bar { flex:1; height:10px; background:#ffffff14; border-radius:5px; overflow:hidden; }
+  .scale-fill { height:100%; border-radius:5px; transition:width .35s ease; }
+  .scale-val { font-size:10px; width:26px; text-align:right; color:#889; }
+  .scale-row.crit .scale-fill { animation:critpulse 1s infinite; }
+  @keyframes critpulse { 0%,100%{opacity:1} 50%{opacity:.45} }
+
+  /* ===== КОЛОДА ===== */
+  .deck-zone { flex:1; position:relative; display:flex; align-items:center; justify-content:center; }
+  .card {
+    position:absolute; width:min(88vw,360px); height:min(62vh,470px);
+    background:linear-gradient(160deg,#1b1b33,#12122a);
+    border:1px solid #ffffff22; border-radius:18px;
+    padding:18px 16px; display:flex; flex-direction:column;
+    box-shadow:0 12px 40px #00000080; touch-action:none; will-change:transform;
+  }
+  .card .tag { font-size:10px; letter-spacing:1.5px; color:#778; text-transform:uppercase; margin-bottom:10px; }
+  .alt-btn {
+    align-self:center; margin-top:6px; padding:7px 14px; border-radius:20px;
+    border:1px solid #9f7ae0aa; background:#9f7ae01c; color:#c9aef5; font-size:12.5px; cursor:pointer;
+  }
+  .alt-btn:disabled { opacity:.4; cursor:default; }
+  .alt-btn small { display:block; font-size:9.5px; color:#887; }
+  .card .text { flex:1; display:flex; align-items:center; justify-content:center; text-align:center;
+    font-size:17px; line-height:1.5; padding:0 4px; }
+  .opt { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:6px; padding:8px 2px; opacity:.55; transition:opacity .15s; }
+  .opt.active { opacity:1; }
+  .opt.dir { font-size:11px; letter-spacing:1px; font-weight:600; }
+  .opt.txt { font-size:12.5px; line-height:1.35; color:#cdd; }
+  .opt.left { align-items:flex-start; text-align:left; border-top:1px dashed #ffffff1c; }
+  .opt.right { align-items:flex-end; text-align:right; }
+  .opt.left .dir { color:#e08080; }
+  .opt.right .dir { color:#7ee0a0; }
+  .hints { display:flex; gap:6px; margin-top:2px; }
+  .dot { display:inline-flex; align-items:center; gap:2px; }
+  .dot i { border-radius:50%; display:block; }
+  .dot.s i { width:6px; height:6px; } .dot.m i { width:9px; height:9px; } .dot.l i { width:13px; height:13px; }
+  .dot span { font-size:10px; }
+
+  /* ===== ОВЕРЛЕЙ ПОСЛЕДСТВИЙ ===== */
+  #conseq { position:fixed; inset:0; z-index:300; display:none; align-items:center; justify-content:center;
+    background:#02020a99; backdrop-filter:blur(3px); }
+  #conseq.on { display:flex; }
+  .cq-box { width:min(88vw,340px); background:#161630a8; border:1px solid #ffffff2a; border-radius:16px;
+    padding:20px 18px; text-align:center; animation:pop .25s ease; }
+  @keyframes pop { from{transform:scale(.9); opacity:0} to{transform:scale(1); opacity:1} }
+  .cq-text { font-size:14.5px; line-height:1.5; margin-bottom:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+  .chip { font-size:12px; padding:4px 10px; border-radius:12px; background:#ffffff10; }
+  .chip small { opacity:.7; }
+
+  /* ===== ХАБ / ФИНАЛ / ОТДЫХ ===== */
+  .panel { margin:auto; width:min(90vw,380px); background:#141428a8; border:1px solid #ffffff20;
+    border-radius:18px; padding:22px 20px; }
+  .panel h2 { font-size:20px; margin-bottom:4px; }
+  .panel h3 { font-size:12px; color:#889; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:14px; }
+  .panel p { font-size:14px; line-height:1.55; color:#ccd; margin:8px 0; }
+  .btn { display:block; width:100%; margin-top:12px; padding:13px; border-radius:12px; border:0;
+    font-size:15px; font-weight:600; cursor:pointer; background:#3d5afe; color:#fff; }
+  .btn.secondary { background:#ffffff14; color:#dde; }
+  .btn.gold { background:#3d4d7a; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .statline { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+  .stat { font-size:12px; padding:4px 9px; border-radius:10px; background:#ffffff0e; }
+  .fatbar { height:8px; border-radius:4px; background:#ffffff12; overflow:hidden; margin:6px 0 2px; }
+  .fatfill { height:100%; background:linear-gradient(90deg,#9fc4ff,#ef6461); transition:width .4s; }
+  .note { font-size:11px; color:#889; margin-top:8px; }
+  .dust { font-size:13px; color:#9fc4ff; }
+
+  /* ===== ПЛАШКА ЗАМАХА ===== */
+  .threat { position:relative; z-index:200; display:none; align-items:center; justify-content:center; gap:6px; margin-bottom:6px;
+    padding:4px 12px; border-radius:10px; background:#ef64611c; border:1px solid #ef646166;
+    color:#ffb4b4; font-size:11px; text-align:center; animation:threatpulse 1.2s infinite; }
+  .threat.on { display:flex; }
+  .threat b { color:#ff8f8f; }
+  .threat small { color:#998; font-size:10.5px; }
+  @keyframes threatpulse { 0%,100%{opacity:1} 50%{opacity:.7} }
+
+  /* ===== ГАЛАКТИКА ===== */
+  #galaxy-wrap { position:absolute; inset:0; }
+  #galc { position:absolute; inset:0; width:100%; height:100%; touch-action:none; display:block; }
+  .gal-top { position:absolute; top:12px; left:12px; right:12px; display:flex; align-items:center; gap:10px; z-index:5; }
+  .gal-btn { width:42px; height:42px; border-radius:12px; border:1px solid #ffffff30;
+    background:#14142899; color:#eef; font-size:18px; cursor:pointer; flex-shrink:0; }
+  .gal-dust { font-size:12px; letter-spacing:1px; color:#9fb; background:#141428aa;
+    padding:9px 12px; border-radius:12px; border:1px solid #ffffff20; }
+  .chron-pill { display:flex; align-items:center; gap:7px; margin-left:auto; padding:9px 14px; border-radius:14px;
+    background:linear-gradient(120deg,#ffffff14,#ffffff05 45%,#ffffff12); border:1px solid #ffffff30;
+    color:#eef2ff; font-size:12.5px; cursor:pointer; flex-shrink:0;
+    backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    box-shadow:0 4px 18px #0006, inset 0 1px 0 #ffffff2a; text-shadow:0 0 12px #9fc4ff66; }
+  .gal-bottom { position:absolute; left:12px; right:12px; bottom:14px; z-index:5; text-align:center; }
+  .gal-bottom .btn { max-width:360px; margin:0 auto; }
+  .gal-hint { font-size:10.5px; color:#778; margin-top:8px; }
+  .gal-plate { position:absolute; left:50%; top:66px; transform:translateX(-50%); z-index:2;
+    padding:9px 22px; border-radius:18px; text-align:center; letter-spacing:.5px; font-size:13.5px; color:#eef2ff;
+    background:linear-gradient(120deg,#ffffff14,#ffffff05 45%,#ffffff12);
+    border:1px solid #ffffff38; backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    box-shadow:0 6px 26px #0007, inset 0 1px 0 #ffffff2e; text-shadow:0 0 14px #9fc4ff88;
+    white-space:nowrap; max-width:86vw; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+  #gal-toast { position:absolute; left:50%; top:14%; transform:translateX(-50%);
+    background:#161630a8; border:1px solid #ffffff30; color:#e6ecff; padding:10px 16px;
+    border-radius:14px; font-size:13px; opacity:0; transition:opacity .3s;
+    pointer-events:none; z-index:6; max-width:82vw; text-align:center; }
+  #gal-toast.on { opacity:1; }
+
+  /* ===== ЭКРАН ЦИВИЛИЗАЦИИ (как в оригинале) ===== */
+  .civ-scroll { flex:1; overflow-y:auto; margin-top:8px; padding-bottom:8px; }
+  .civ-card { width:min(92vw,430px); margin:0 auto 12px; background:#101024b8;
+    border:1px solid #ffffff20; border-radius:18px; overflow:hidden;
+    box-shadow:0 10px 30px #00000066; }
+  .civ-banner { height:150px; position:relative;
+    background:
+      radial-gradient(120% 95% at 28% 25%, rgba(255,170,90,.50), transparent 55%),
+      radial-gradient(100% 85% at 78% 30%, rgba(110,70,190,.40), transparent 62%),
+      radial-gradient(70% 60% at 50% 75%, rgba(20,30,70,.7), transparent 70%),
+      linear-gradient(160deg,#33203f 0%, #5a3324 45%, #14102b 100%); }
+  .civ-banner::after { content:''; position:absolute; inset:0;
+    background:
+      radial-gradient(1.5px 1.5px at 18% 28%, #fff9, transparent 60%),
+      radial-gradient(1px 1px at 35% 18%, #e6ecffaa, transparent 60%),
+      radial-gradient(1.2px 1.2px at 82% 22%, #cdd8ffcc, transparent 60%),
+      radial-gradient(1px 1px at 64% 35%, #fff8, transparent 60%),
+      radial-gradient(2.5px 2.5px at 50% 46%, rgba(255,220,170,.28), transparent 70%);
+    }
+  .civ-head { display:flex; justify-content:space-between; align-items:center; padding:12px 14px 4px; }
+  .civ-name { font-size:19px; font-weight:700; letter-spacing:.5px; }
+  .civ-status { font-size:12px; color:#9fb4d8; margin-top:2px; letter-spacing:.5px; }
+  .civ-status.busy { color:#9fc4ff; }
+  .civ-dna { font-size:20px; opacity:.85; }
+  .civ-pop { padding:6px 14px 14px; }
+  .civ-label { font-size:12px; color:#8ba0c0; letter-spacing:.5px; margin-bottom:7px; }
+  .popbar { height:4px; background:#ffffff14; border-radius:2px; overflow:hidden; margin-bottom:7px; }
+  .popfill { height:100%; background:#e8e8f0; transition:width .4s; }
+  .pop-val { font-family:ui-monospace,'Cascadia Mono',monospace; font-size:20px; color:#eef; }
+  .stat-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px 10px; padding:2px 14px 10px; }
+  .sg-label { font-size:11px; color:#8ba0c0; letter-spacing:1px; margin-bottom:5px; white-space:nowrap; }
+  .sg-label b { font-size:12px; }
+  .sg-bar { height:3px; background:#ffffff18; border-radius:2px; overflow:hidden; margin-bottom:5px; }
+  .sg-fill { height:100%; border-radius:2px; }
+  .sg-val { font-family:ui-monospace,'Cascadia Mono',monospace; font-size:14px; color:#dde; }
+  .busy-note { font-size:12px; color:#9fc4ff; background:#9fc4ff14; border:1px solid #9fc4ff44;
+    border-radius:10px; padding:8px 10px; margin-top:12px; }
+  /* ===== ЗНАЧОК ЦИВИЛИЗАЦИИ ДОМА ===== */
+  #gal-home { position:absolute; z-index:3; transform:translate(-50%,-50%);
+    text-align:center; cursor:pointer; user-select:none; }
+  .gh-ava { width:50px; height:50px; border-radius:50%; border:2px solid #9f7ae0; margin:0 auto;
+    background:radial-gradient(circle at 35% 30%, #3a2a55, #171028);
+    display:flex; align-items:center; justify-content:center; font-size:22px;
+    box-shadow:0 0 16px #9f7ae066; transition:border-color .3s; }
+  #gal-home.busy .gh-ava { border-color:#9fc4ff; box-shadow:0 0 16px #9fc4ff66; }
+  .gh-label { margin-top:5px; font-size:10.5px; letter-spacing:1px; color:#cdd;
+    background:#14142899; padding:3px 8px; border-radius:8px; border:1px solid #ffffff20; display:inline-block; }
+  /* ===== КНОПКА ВЫХОДА ИЗ МИССИИ ===== */
+  .m-exit { position:absolute; right:12px; bottom:12px; z-index:210; width:42px; height:42px;
+    border-radius:50%; border:1px solid #ffffff30; background:#1414289c; color:#eef;
+    font-size:18px; cursor:pointer; }
+  /* ===== ТИРЫ И МУТАЦИИ ===== */
+  .tier-row { display:flex; gap:6px; margin:10px 0 4px; }
+  .tier-btn { flex:1; padding:8px 0; border-radius:10px; border:1px solid #ffffff26; background:#ffffff0e; color:#dde; font-size:13px; font-weight:600; cursor:pointer; }
+  .tier-btn.sel { background:#3d4d7a; border-color:#9fc4ff; color:#e6ecff; }
+  .tier-btn.locked { opacity:.45; }
+  .tier-btn small { display:block; font-size:9px; color:#9fc4ff; }
+  .tier-hint { font-size:10.5px; color:#889; margin:2px 0 8px; }
+  .mut-row { display:flex; gap:6px; padding:0 14px 14px; }
+  .mut-slot { font-size:11px; padding:4px 8px; border-radius:9px; background:#ffffff0e; border:1px dashed #ffffff22; color:#9f7ae0; }
+  .mut-slot.act { border-style:solid; border-color:#9f7ae066; cursor:pointer; }
+  .hint-box { width:100%; box-sizing:border-box; margin:0 auto 12px; background:#101024b8;
+    border:1px solid #ffffff20; border-radius:14px; padding:12px 14px; }
+  .hint-box summary { cursor:pointer; font-size:13px; color:#9fb4d8; letter-spacing:.5px; }
+  .hint-row { display:flex; gap:10px; font-size:12px; color:#cdd; margin-top:8px; line-height:1.45; }
+  .hint-tag { flex:0 0 38px; font-weight:700; letter-spacing:1px; }
+
+  .name-row { display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+  .name-row input { width:100%; min-width:0; padding:10px; border-radius:10px; border:1px solid #ffffff26;
+    background:#ffffff0c; color:#eef; font-size:14px; box-sizing:border-box; }
+  .name-row input::placeholder { color:#667; }
+
+  /* ===== ОБЩИЙ ТОСТ ===== */
+  #toast { position:fixed; left:50%; bottom:18%; transform:translateX(-50%);
+    background:#161630a8; border:1px solid #ffffff30; color:#e6ecff; padding:10px 16px;
+    border-radius:14px; font-size:13px; opacity:0; transition:opacity .3s;
+    pointer-events:none; z-index:400; max-width:82vw; text-align:center; }
+  #toast.on { opacity:1; }
+  #btn-test { opacity:.55; border-style:dashed; font-size:12.5px; margin-top:6px; }
+  .tm-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:8px 0; }
+  .tm-grid .btn { padding:9px 4px; font-size:12px; text-align:center; }
+  .tm-stat { margin-bottom:10px; }
+/* ===== ЖИДКОЕ СТЕКЛО — весь UI ===== */
+  .btn, .panel, .civ-card, .gal-btn, .gal-dust {
+    background:linear-gradient(120deg,#ffffff16,#ffffff06 45%,#ffffff14);
+    border:1px solid #ffffff38;
+    backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    box-shadow:0 6px 26px #0007, inset 0 1px 0 #ffffff2e;
+  }
+  .btn.gold {
+    background:linear-gradient(120deg,#cdd8ff30,#5f7fd012 45%,#cdd8ff26);
+    border-color:#cdd8ff55;
+  }
+  .btn.secondary {
+    background:linear-gradient(120deg,#ffffff14,#ffffff06 45%,#ffffff12);
+  }
+  .gal-bigbtn { display:block; width:100%; max-width:360px; margin:8px auto 0; padding:13px 16px;
+    border-radius:16px; border:1px solid #ffffff38; color:#eef2ff; font-size:13.5px; letter-spacing:.4px;
+    cursor:pointer; font-family:inherit;
+    background:linear-gradient(120deg,#cdd8ff26,#8fa8d810 45%,#cdd8ff20);
+    backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    box-shadow:0 6px 22px #0006, inset 0 1px 0 #ffffff30;
+    text-shadow:0 0 12px #9fc4ff66; transition:opacity .2s, transform .12s; }
+  .gal-bigbtn:active { transform:scale(.97); }
+  .gal-bigbtn.dim { opacity:.45; }
+  .gal-bigbtn.ready { border-color:#cdd8ff80; box-shadow:0 0 18px #cdd8ff44, inset 0 1px 0 #ffffff40; }
+  .gal-bar { position:relative; width:100%; max-width:360px; margin:8px auto 0; height:34px; border-radius:17px;
+    border:1px solid #ffffff38; background:linear-gradient(180deg,#0a0a18,#14142a); overflow:hidden; cursor:pointer;
+    box-shadow:0 2px 10px #00000055, inset 0 1px 0 #ffffff18; }
+  .gal-bar-fill { position:absolute; top:0; left:0; bottom:0; width:0%; background:linear-gradient(90deg,#2e3a5c,#7f9fd8);
+    transition:width .8s ease; box-shadow:inset 0 0 8px #00000040; }
+  .gal-bar.ready .gal-bar-fill { background:linear-gradient(90deg,#3d4d7a,#cdd8ff); box-shadow:0 0 14px #cdd8ff55; }
+  .gal-bar-pct { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:12.5px; letter-spacing:.5px; color:#eef2ff; text-shadow:0 1px 3px #000; }
+  .gal-form { display:flex; gap:8px; width:100%; max-width:360px; margin:8px auto 0; }
+  .gal-form[hidden] { display:none; }
+  .gal-amount { flex:1; min-width:0; padding:12px 14px; border-radius:16px; border:1px solid #ffffff38;
+    color:#eef2ff; font-size:13.5px; font-family:inherit; text-align:center;
+    background:linear-gradient(120deg,#ffffff14,#ffffff06 45%,#ffffff12);
+    backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    box-shadow:0 6px 22px #0006, inset 0 1px 0 #ffffff30; outline:none; }
+  .gal-amount::placeholder { color:#9aa4c8; }
+  .gal-maxbtn { padding:12px 14px; border-radius:16px; border:1px solid #ffffff38; color:#eef2ff;
+    font-size:13px; cursor:pointer; font-family:inherit;
+    background:linear-gradient(120deg,#ffffff14,#ffffff06 45%,#ffffff12);
+    backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    box-shadow:0 6px 22px #0006, inset 0 1px 0 #ffffff30; }
+  .gal-okbtn { padding:12px 14px; border-radius:16px; border:1px solid #cdd8ff66; color:#cdd8ff;
+    font-size:13px; cursor:pointer; font-family:inherit;
+    background:linear-gradient(120deg,#cdd8ff26,#8fa8d810 45%,#cdd8ff20);
+    backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    box-shadow:0 6px 22px #0006, inset 0 1px 0 #ffffff30; }
+  .chron-panel { width:min(92vw,430px); }
+  .chron-list { margin-top:10px; text-align:left; max-height:62vh; overflow-y:auto; }
+  .chron-item { font-size:12.5px; color:#cdd6ff; padding:7px 4px; border-bottom:1px solid #ffffff12; }
+  .chron-time { color:#8899bb; font-size:11px; margin-right:8px; white-space:nowrap; }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<!-- ЭКРАН 1: ЦИВИЛИЗАЦИЯ -->
+<div class="screen" id="scr-hub">
+  <div style="text-align:center; padding-top:2px;">
+    <div style="font-size:11px; letter-spacing:3px; color:#667;">ДЕМИУРГ · ПРОТОТИП v33</div>
+    <div class="dust" id="hub-dust">Пыль: 0 · Ядра: 0</div>
+  </div>
+  <div class="civ-scroll"><div id="hub-panel"></div></div>
+</div>
+
+<!-- ЭКРАН 2: ГАЛАКТИКА -->
+<div class="screen" id="scr-galaxy" style="padding:0;">
+  <div id="galaxy-wrap">
+    <canvas id="galc"></canvas>
+    <div class="gal-top">
+      <button class="gal-btn" id="gal-back">←</button>
+      <div class="gal-dust" id="gal-dust">Пыль: 0 · Ядра: 0</div>
+      <button class="chron-pill" id="chron-pill">📜 Хроника</button>
+    </div>
+    <div class="gal-plate" id="gal-plate"></div>
+    <div class="gal-bottom">
+      <div class="gal-bar" id="gal-bar" role="button" tabindex="0"><div class="gal-bar-fill" id="gal-bar-fill"></div><div class="gal-bar-pct" id="gal-bar-pct">0%</div></div>
+      <button class="gal-bigbtn" id="gal-create"></button>
+      <div class="gal-form" id="gal-form" hidden>
+        <input class="gal-amount" id="gal-amount" inputmode="numeric" placeholder="сколько звёзд создать?">
+        <button class="gal-maxbtn" id="gal-max">max</button>
+        <button class="gal-okbtn" id="gal-ok">✦ Создать</button>
+      </div>
+      <div class="gal-hint"><span id="gal-shape-name"></span><span id="gal-hint-text"></span></div>
+    </div>
+    <div id="gal-home"><div class="gh-ava">🧬</div><div class="gh-label">Дома</div></div>
+    <div id="gal-toast"></div>
+  </div>
+</div>
+
+<!-- ЭКРАН 2.5: ЦИВИЛИЗАЦИЯ -->
+<div class="screen" id="scr-civ">
+  <div class="civ-scroll"><div id="civ-panel"></div></div>
+</div>
+
+<!-- ЭКРАН 3: ОТДЫХ -->
+<div class="screen" id="scr-rest">
+  <div class="panel" style="text-align:center;">
+    <h2>Цивилизация отдыхает</h2>
+    <h3>Популяция восстанавливается</h3>
+    <div class="fatbar" style="height:12px;"><div class="fatfill" id="rest-bar"></div></div>
+    <p id="rest-time">Осталось: 45 с</p>
+    <p class="note">Пока цивилизация отдыхает, галактика копит пыль. В полной версии отдых ускоряется за Telegram&nbsp;Stars.</p>
+    <button class="btn secondary" id="btn-skip-rest">Ускорить отдых (в полной версии — Stars)</button>
+  </div>
+</div>
+
+<!-- ЭКРАН 3: МИССИЯ -->
+<div class="screen" id="scr-mission">
+  <div class="scales" id="scales"></div>
+  <div class="threat" id="threat"></div>
+  <div class="deck-zone" id="deck"></div>
+  <div style="text-align:center; font-size:11px; color:#667; padding-bottom:4px;" id="deck-counter"></div>
+  <button class="m-exit" id="m-exit" title="Выйти из миссии (прогресс сохранится)">←</button>
+</div>
+
+<!-- ОВЕРЛЕЙ ПОСЛЕДСТВИЙ -->
+<div id="conseq"><div class="cq-box"><div class="cq-text" id="cq-text"></div><div class="chips" id="cq-chips"></div></div></div>
+<div id="toast"></div>
+
+<!-- ЭКРАН 4: ИТОГ -->
+<div class="screen" id="scr-end">
+  <div class="panel" id="end-panel"></div>
+</div>
+
+<!-- ЭКРАН 5: ХРОНИКА -->
+<div class="screen" id="scr-chron">
+  <div class="panel chron-panel">
+    <h2>📜 Хроника</h2>
+    <div class="chron-list" id="chron-list"></div>
+    <button class="btn" id="btn-chron-back" style="margin-top:12px;">← Назад</button>
+  </div>
+</div>
+
+<script>
+/* ================= ДАННЫЕ ================= */
+const SCALE_META = {
+  progress:   { name:'Прогресс',  color:'#4fd1c5' },
+  morale:     { name:'Мораль',    color:'#9fc4ff' },
+  supply:     { name:'Снабжение', color:'#f97316' },
+  population: { name:'Мощность двигателя', short:'Двигатель', color:'#60a5fa' }
+};
+const STAT_META = {
+  strength:  { name:'Сила',        tag:'STR', color:'#ef6461', max:20 },
+  intellect: { name:'Интеллект',   tag:'INT', color:'#9f7ae0', max:22 },
+  endurance: { name:'Выносливость',tag:'END', color:'#f97316', max:18 },
+  tech:      { name:'Технологии',  tag:'TEC', color:'#4fd1c5', max:18 },
+  defense:   { name:'Защита',      tag:'DEF', color:'#b8c4d0', max:15 },
+  morale:    { name:'Мораль',      tag:'MRL', color:'#9fc4ff', max:14 }
+};
+const MAXPOP = 200000000;
+
+/* ===== ТИРЫ И МУТАЦИИ ===== */
+const TIERS = [
+ { name:'Рой',     req:0,  windLo:8,  windHi:12, dust:15, core:0.05, intReq:5,  strReq:0,  defReq:0,  tecReq:0,  mutCh:0.06 },
+ { name:'Кластер', req:10, windLo:12, windHi:16, dust:25, core:0.10, intReq:10, strReq:6,  defReq:5,  tecReq:5,  mutCh:0.12 },
+ { name:'Сектор',  req:24, windLo:16, windHi:22, dust:40, core:0.18, intReq:15, strReq:10, defReq:8,  tecReq:9,  mutCh:0.18 },
+ { name:'Рукав',   req:42, windLo:22, windHi:30, dust:60, core:0.28, intReq:21, strReq:15, defReq:12, tecReq:13, mutCh:0.26 },
+ { name:'Ядро',    req:62, windLo:30, windHi:40, dust:90, core:0.40, intReq:28, strReq:20, defReq:16, tecReq:17, mutCh:0.34 }
+];
+const TN = ['I','II','III','IV','V'];
+const MUT = { power:[1,1,2,2,3] };
+let curTier = 0;
+let mutPower = 0;
+
+const CARDS = [
+ {t:'Дрейфующий корпус корабля. Внутри что-то блестит. Обследовать?',
+  y:{fx:{progress:15,supply:-15}, rt:'В трюмах нашлись припасы, но коридоры обвалились — пару отсеков придётся списать.'},
+  n:{fx:{morale:-5}, rt:'Экипаж проводил корпус тоскливыми взглядами. Такие шансы не повторяются.'}, alt:{req:{tech:6}, fx:{progress:25,supply:-10}, rt:'Инженеры вскрыли грузовой отсек аккуратно, как консервную банку.'}},
+ {t:'Со старой станции приходит сигнал бедствия.',
+  y:{fx:{population:-10,morale:10,progress:10}, rt:'Спасённые члены экипажа рассказали о минных полях впереди. Двое не дожили до лазарета.'},
+  n:{fx:{morale:-10}, rt:'Вы оставили их умирать. Корабль шёл дальше в полной тишине.'}},
+ {t:'Неизвестный газовый гейзер бьёт из астероида. На датчиках — органика.',
+  y:{fx:{supply:15,population:-15}, rt:'Зонд наполнили ценным газом. Трое сборщиков обморозились.'},
+  n:{fx:{progress:-10}, rt:'Вы аккуратно обошли гейзер. Навигатор вздохнул: «Упущенная добыча».'}},
+ {t:'Стая светящихся ксено-скатов движется в вашу сторону.',
+  y:{fx:{progress:10,morale:5}, rt:'Скаты тянулись к тёплому реактору — по их следу вы прошли незаметно.'},
+  n:{fx:{progress:-5}, rt:'Вы отвернули от стаи. Красиво, но в сторону от курса.'}},
+ {t:'Гравитационная аномалия сжимает пространство впереди. Обход долгий.',
+  y:{fx:{supply:-20,progress:20}, rt:'Пройдя насквозь, вы сэкономили недели пути. Топливо выгорело наполовину.'},
+  n:{fx:{supply:-10,progress:5}, rt:'Обход занял время, но прошёл спокойно.'}},
+ {t:'Мародёрский корабль блокирует курс и требует дань.',
+  y:{fx:{supply:-25,morale:-10,progress:5}, rt:'Вы откупились. Экипаж старался не смотреть друг другу в глаза.'},
+  n:{fx:{population:-20,morale:10,progress:10}, rt:'Драли артбатареи. Ушли с боями — и с потерями.'}, alt:{req:{strength:7}, fx:{progress:20,morale:15}, rt:'Ваш флаг больше в этом секторе не поднимают. Экипаж ревёт от гордости.'}},
+ {t:'Заброшенная верфь дрейфует у мёртвой звезды.',
+  y:{fx:{supply:20,progress:10}, rt:'Склады верфи отдали вам топливо и запчасти щедрой рукой мёртвых.'},
+  n:{fx:{morale:-5}, rt:'Вы прошли мимо. Пилот шепнул: «Там могло быть что-то полезное».'}},
+ {t:'На борту вспышка спорной заразы. Медики просят карантин.',
+  y:{fx:{population:-15,morale:-10,supply:-5}, rt:'Карантин жёсток, но зараза остановлена. Убитые горем семьи молчат.'},
+  n:{fx:{population:-25}, rt:'Зараза расползлась по отсекам. Счёт погибших ведут до сих пор.'}, alt:{req:{tech:6}, fx:{population:-5,progress:10}, rt:'Меднаносцы задавили заразу в зародыше. Иммунитет экипажа лишь окреп.'}},
+ {t:'Мёртвая планета с руинами чужой цивилизации.',
+  y:{fx:{progress:20,supply:-10,population:-10}, rt:'Высадка дала артефакты и данные, но двое не вернулись к шлюпу.'},
+  n:{fx:{progress:-10}, rt:'Вы не стали рисковать. Руины остались безымянными.'}, alt:{req:{intellect:7}, fx:{progress:25,supply:10}, rt:'Лингвисты вскрыли склады древних — полные и нетронутые.'}},
+ {t:'На горизонте — чёрная дыра. Можно проскочить по кромке.',
+  y:{fx:{progress:15,supply:-15}, rt:'Гравитационный маневр срезал месяцы пути. Ресурсы выжжены.'},
+  n:{fx:{progress:-15}, rt:'Вы взяли длинный обход. Командир смотрел на хронометр и молчал.'}},
+ {t:'Младшие офицеры требуют отменить сверхвахты.',
+  y:{fx:{morale:20,supply:-15}, rt:'Вы уступили. Мораль взлетела, но отсеки работают вполсилы.'},
+  n:{fx:{morale:-25,progress:5}, rt:'Вы выслушали — и отказали. В коридорах стало очень тихо.'}, alt:{req:{strength:8}, fx:{morale:10,progress:10}, rt:'Один взгляд командира — и вахты встали в полный строй. С гордостью.'}},
+ {t:'Реатор перегружен после рывка. Инженеры просят глушить.',
+  y:{fx:{supply:-20,progress:-5}, rt:'Реактор заглушили и остудили. Ход медленный, зато живой.'},
+  n:{fx:{population:-25,progress:15}, rt:'Реактор дотянул рывок — ценой обожжённой палубы.'}, alt:{req:{tech:8}, fx:{progress:20,morale:10}, rt:'Инженеры перегрели плазму и превратили аварию в форсаж.'}},
+ {t:'Чужой дрон-разведчик держится на дистанции и следит.',
+  y:{fx:{progress:10,supply:-10}, rt:'Дрон сбит. Но его хозяева теперь точно знают, что вы здесь были.'},
+  n:{fx:{progress:-5,morale:-5}, rt:'Вы позволили дрону уйти. Экипаж косится на пустоту за бортом.'}},
+ {t:'Плотный рой астероидов перерезает курс пополам.',
+  y:{fx:{population:-15,progress:15}, rt:'Вы протаранили рой насквозь. Пробоина, трое раненых — и прямой курс.'},
+  n:{fx:{progress:-10,supply:-5}, rt:'Обход роя измотал запас хода, но все целы.'}},
+ {t:'Мёртвый спутник-ретранслятор орбитальной сети.',
+  y:{fx:{progress:10,supply:10}, rt:'Из ретранслятора вытащили карты сектора и ядро питания.'},
+  n:{fx:{progress:-10}, rt:'Вы оставили ретранслятор висеть. Навигация идёт по старым данным.'}},
+ {t:'Помехи гасят навигацию. Радист предлагает слепой прыжок.',
+  y:{fx:{progress:10,morale:-10}, rt:'Слепой прыжок вывел точно в цель. Экипаж, привыкший к надёжности, дрожит.'},
+  n:{fx:{progress:-15}, rt:'Вы плелись по мёртвым маякам, теряя время на каждом повороте.'}},
+ {t:'Беженцы с погибшей колонии просят убежища на борту.',
+  y:{fx:{population:15,supply:-20,morale:10}, rt:'Вы приняли беженцев. Трюмы полны, сердца тоже.'},
+  n:{fx:{morale:-15,progress:-5}, rt:'Вы отвернулись. Ночь на корабле стала длиннее.'}},
+ {t:'Кладбище кораблей — сотни корпусов в мёртвой тишине.',
+  y:{fx:{supply:25,population:-10}, rt:'Разбор кладбища дал полный трюм металла. Кто-то из экипажа не спит.'},
+  n:{fx:{progress:-5}, rt:'Вы прошлись по краю кладбища, ничего не взяв. Как почесть мёртвых?'}, alt:{req:{intellect:6}, fx:{supply:30,progress:10}, rt:'Археологи распознали, какой корпус ещё хранит груз. Улов — сказка.'}},
+ {t:'Торговый конвой предлагает обмен по завышенному курсу.',
+  y:{fx:{supply:15,progress:5}, rt:'Сделка неравная, но припасы есть припасы.'},
+  n:{fx:{progress:-5}, rt:'Вы отказались от торга. Ход не прерывался.'}},
+ {t:'На тёмной планете замечены огни — признаки жизни!',
+  y:{fx:{progress:25,morale:10}, rt:'Вы вышли на контакт. Разумное существо помахало вам светом. Это они, настоящие.'},
+  n:{fx:{progress:-10,morale:-5}, rt:'Вы прошли мимо огней. Экипаж до сих пор спорит, чьи они были.'}, alt:{req:{intellect:8}, fx:{progress:30,supply:10}, rt:'Ваш дипломат заключил первый в жизни галактики договор дружбы.'}},
+ {t:'Датчики фиксируют солнечную вспышку. Впереди — волну не обогнать.',
+  y:{fx:{progress:-5,supply:-5}, rt:'Вы укрылись в тени луны. Вспышка сожгла пару зондов — и всё.'},
+  n:{fx:{population:-20,supply:-10}, rt:'Вспышка ударила без пощады. Радиация, ожоги, обугленная обшивка.'}},
+ {t:'Корабль-призрак дрейфует без экипажа и без опознавания.',
+  y:{fx:{supply:15,morale:-10,progress:10}, rt:'Трюмы призрака полны. Стены — в царапинах изнутри.'},
+  n:{fx:{progress:-5,morale:-5}, rt:'Вы не стали будить чужие тайны. Хотя клади там было много.'}, alt:{req:{tech:7}, fx:{progress:20,supply:20}, rt:'Техники восстановили ИИ призрака — и он отдал вам всё добровольно.'}}
+];
+
+const QUEST_CARDS = [
+ {t:'Совет учёных просит средства на огромный телескоп — «увидим дальше всех».',
+  y:{fx:{progress:15,supply:-10}, rt:'Телескоп построен. Первое фото: другая галактика. Совет аплодирует.'},
+  n:{fx:{morale:-5,progress:-5}, rt:'Учёные разошлись молча. Проект отложен в вечную папку.'}, alt:{req:{intellect:6}, fx:{progress:20,morale:10}, rt:'Учёные собрали телескоп из подручных деталей — и он видит дальше всех.'}},
+ {t:'Школы просят ввести новый предмет: космографию для юных.',
+  y:{fx:{morale:15,supply:-5}, rt:'Дети выучили карту сектора лучше навигаторов. Учителя гордятся.'},
+  n:{fx:{morale:-10}, rt:'Заявку отклонили. Учитель космографии плачет в учительской.'}},
+ {t:'Театры готовят пьесу о Демиурге — нужен просторный зал.',
+  y:{fx:{morale:20,supply:-10}, rt:'Премьера триумфальна. Даже старейшины вытирают слёзы.'},
+  n:{fx:{morale:-10,progress:-5}, rt:'Пьесу отложили. Труппа репетирует в грузовом отсеке.'}},
+ {t:'Лаборатории просят образец пыли из ядра звезды. Рискованно.',
+  y:{fx:{progress:20,supply:-10}, rt:'Анализ открыл новые свойства пыли. Отчёт изучают по крупицам.'},
+  n:{fx:{progress:-10}, rt:'Образец так и лежит в сейфе. Лаборатории обиженно молчат.'}, alt:{req:{tech:6}, fx:{progress:25}, rt:'Техники добыли образец без потерь — и нашли в нём нечто неожиданное.'}},
+ {t:'Инженеры предлагают собрать первую орбитальную верфь.',
+  y:{fx:{progress:20,supply:-15}, rt:'Верфь работает. Первый корабль сойдёт со стапеля к празднику.'},
+  n:{fx:{progress:-10}, rt:'Верфь осталась чертежом на салфетке.'}},
+ {t:'Соседняя колония просит расшифровать древний сигнал.',
+  y:{fx:{progress:10,morale:10}, rt:'Сигнал оказался приветствием. Соседи дарят вам звёздную карту.'},
+  n:{fx:{morale:-5}, rt:'Колония расшифровала сигнал сама — и не поделилась картой.'}, alt:{req:{intellect:7}, fx:{progress:20,supply:10}, rt:'Ваш криптограф вскрыл шифр за ночь — в придачу к приветствию там были координаты.'}},
+ {t:'Художники спорят: какой цвет — цвет вашей цивилизации?',
+  y:{fx:{morale:15}, rt:'Спор перерос в фестиваль. Цивилизация наконец знает свой цвет.'},
+  n:{fx:{morale:-10}, rt:'Спор заглох. Художники не разговаривают друг с другом.'}},
+ {t:'Медики предлагают всеобщую прививку от сезонной космической хандры.',
+  y:{fx:{morale:10,population:10,supply:-10}, rt:'Хандра отступила. Люди поют в коридорах.'},
+  n:{fx:{population:-10}, rt:'Хандра косит экипаж. Все грустят вместе, и никто не поёт.'}},
+ {t:'Архивариусы нашли чертежи первого города цивилизации. Отстроить его заново?',
+  y:{fx:{progress:15,morale:10,supply:-10}, rt:'Первый город снова светит окнами. Старики узнают свои улицы.'},
+  n:{fx:{morale:-5}, rt:'Чертежи легли в архив. Иногда память дороже бетона — но не всем.'}, alt:{req:{intellect:6}, fx:{progress:20,supply:5}, rt:'Историки восстановили город по деталям памяти — без единой лишней затраты.'}},
+ {t:'Ботаники вывели плантацию, цветущую прямо в вакууме.',
+  y:{fx:{progress:10,supply:10}, rt:'Цветы в вакууме дают плоды без полей и теплиц. Урожай на орбите.'},
+  n:{fx:{progress:-5,morale:-5}, rt:'Проект закрыли. Ботаники вяло спорят, что можно было успеть.'}, alt:{req:{tech:7}, fx:{progress:15,supply:15}, rt:'Генетики добавили цветам светящийся пигмент — плантация кормит и украшает орбиту.'}},
+ {t:'Дети просят собрать зонд из своих игрушек — «пусть тоже летит к звёздам».',
+  y:{fx:{morale:15,progress:5}, rt:'Игрушечный зонд ушёл в небо. Целое поколение теперь смотрит вверх.'},
+  n:{fx:{morale:-10}, rt:'Запрос отклонили. В школах стало тише, чем обычно.'}, alt:{req:{tech:6}, fx:{progress:10,morale:15}, rt:'Зонд долетел до соседней луны и вернул снимки. Дети не спят до утра.'}},
+ {t:'Философы объявляют день тишины: молчать сутки ради ясности.',
+  y:{fx:{morale:15}, rt:'Тишина вышла на редкость глубокой. Люди выходят из неё обновлёнными.'},
+  n:{fx:{morale:-10,progress:-5}, rt:'Философы молчат теперь в знак протеста. Работа идёт, но со скрипом.'}, alt:{req:{intellect:8}, fx:{progress:10,morale:10}, rt:'Демиург присоединился к молчанию — и день тишины стал ежегодным праздником ясности.'}},
+ {t:'Старые инженеры предлагают мост через разлом — из того, что есть под рукой.',
+  y:{fx:{progress:15,supply:-10}, rt:'Мост стоит. Некрасивый, вечный, весь из сплавов прошлой эпохи.'},
+  n:{fx:{progress:-10}, rt:'Мост остался наброском на салфетке. Разлом по-прежнему в два часа объезда.'}, alt:{req:{tech:7}, fx:{progress:20}, rt:'Инженеры сплавили старые корпуса в арку — мост на века, без затрат из казны.'}},
+ {t:'Картографы просят снарядить маршрут за край исследованной карты.',
+  y:{fx:{progress:20,population:-10}, rt:'Экспедиция ушла за край карты. Двое уже не вернутся, но карта стала длиннее.'},
+  n:{fx:{progress:-10}, rt:'Картографы остались при своих линиях. Край так и остался краем.'}, alt:{req:{endurance:6}, fx:{progress:25,morale:5}, rt:'Выносливцы прошли маршрут без единой потери — и вернулись с картой, о которой мечтали.'}}
+];
+
+const BATTLE_CARDS = [
+ {t:'Вражеская эскадра идёт на сближение полным ходом.',
+  n:{fx:{progress:5,morale:-5}, blk:1, rt:'Вы разорвали дистанцию — замах противника ушёл в пустоту. Экипаж шепчется: «Мы их боимся».'},
+  y:{fx:{progress:18,population:-10}, rt:'Лобовое столкновение: враг потерял флагман, вы — два борта.'}},
+ {t:'Противник шлёт переговорщика. Возможно, это ловушка.',
+  n:{fx:{progress:5,morale:5}, blk:1, rt:'Вы приняли передышку — и разглядели замах противника заранее.'},
+  y:{fx:{progress:15,supply:-5}, rt:'Вы отвергли переговоры и рванули в атаку. Экипаж ревёт — но позиция оголена.'}},
+ {t:'Вражеские дроны-камикадзе рвутся к реакторам.',
+  y:{fx:{progress:8,population:-5}, blk:1, rt:'ПВО отработала на износ: дроны сбиты, удар отражён.'},
+  n:{fx:{progress:14,supply:-12}, rt:'Реакторы остались без прикрытия — вы уходите в темп, топливо выгорает.'}},
+ {t:'Флагман получил пробоину. Чинить — значит терять темп.',
+  y:{fx:{progress:5,supply:-5}, blk:1, rt:'Пробоину латает волонтёрская бригада прямо на лету — удар отражён.'},
+  n:{fx:{progress:16,supply:-10}, rt:'Темп важнее заплаток: корабль дрейфует, а противник перегруппировался.'}},
+ {t:'Перехвачен вражеский шифр: готовится скрытый удар.',
+  y:{fx:{progress:8}, blk:1, rt:'Вы встретили удар во всеоружии — он отражён. Враг недоумевает, откуда вы знали.'},
+  n:{fx:{progress:13,population:-14}, rt:'Вы игнорируете предупреждение и жмёте в темп. Удар пришёлся по десантным палубам.'}},
+ {t:'Союзный флот зовёт на совместный манёвр.',
+  n:{fx:{progress:5,morale:-5}, blk:1, rt:'Манёвр союзника прикрывает ваш фланг — замах противника срывается.'},
+  y:{fx:{progress:17,supply:-8}, rt:'Вы идёте в клещи в одиночку: противник зажат, но ваш тыл оголён.'}},
+ {t:'Противник пытается отрезать путь домой.',
+  n:{fx:{progress:5,supply:-5}, blk:1, rt:'Вы отступили в тень астероидов — заслон так и не сомкнулся.'},
+  y:{fx:{progress:18,supply:-10}, rt:'Вы прошибли заслон лоб в лоб. Коридор домой открыт, цена высока.'}},
+ {t:'Вражеский командир транслирует издевательскую речь на весь бой.',
+  y:{fx:{progress:5,morale:5}, blk:1, rt:'Ваш ответный возглас заглушил эфир — и сорвал замах противника.'},
+  n:{fx:{progress:13,morale:-12}, rt:'Вы бьёте в темп, пока экипаж слушает издёвки. Молчание выглядит как согласие.'}},
+ {t:'Плотный туман пыли скрывает позиции обеих эскадр.',
+  n:{fx:{progress:5,supply:-5}, blk:1, rt:'Вы отошли от тумана — удар противника потерял цель.'},
+  y:{fx:{progress:16,population:-8}, rt:'Вы вошли в туман первыми и бьёте по звукам. Хаос работает на вас.'}},
+ {t:'Старый транспорт можно поднять как флагман-приманку.',
+  y:{fx:{progress:8,supply:-5}, blk:1, rt:'Приманка сработала: огонь противника ушёл в пустоту, удар отражён.'},
+  n:{fx:{progress:14,supply:-6}, rt:'Транспорт остался в тени, а вы жмёте темп — трюмы трещат.'}},
+ {t:'Орудия перегрелись от темпа боя. Артиллеристы просят минуту тишины.',
+  y:{fx:{progress:5,morale:5}, blk:1, rt:'Короткая тишина — и залпы снова ровные. Замах отражён, стволы спасены.'},
+  n:{fx:{progress:16,population:-10}, rt:'Стволы держат темп — два из них взорвались вместе с расчётами.'}},
+ {t:'Противник высаживает десант прямо на вашу палубу.',
+  y:{fx:{progress:8,population:-5}, blk:1, rt:'Абордаж отбит врукопашную. Палуба в отметинах, экипаж — в шрамах.'},
+  n:{fx:{progress:-10,morale:-5}, rt:'Вы отступили к шлюзам, оставив десанту половину палубы.'}},
+ {t:'Противник поднимает белый флаг: час перемирия на переговоры.',
+  y:{fx:{progress:5,supply:8}, blk:1, rt:'За час перемирия вы подбросили топлива и вывезли раненых. Замах отражён.'},
+  n:{fx:{progress:16,morale:-8}, rt:'Вы отказали перемирию и ударили в передышку. Экипаж смотрит молча.'}},
+ {t:'На орбите без боя остался вражеский склад топлива.',
+  y:{fx:{supply:20}, blk:1, rt:'Топливо противника теперь ваше — и замах за склад отражён.'},
+  n:{fx:{progress:12,supply:-5}, rt:'Вы бросаете склад и жмёте в темп. Наводчик ругается весь вечер.'}}
+];
+/* ================= СОСТОЯНИЕ ================= */
+function genGalName(){
+  const CAT = ['NGC','IC','M','ESO','UGC'];
+  return CAT[Math.floor(Math.random()*CAT.length)] + '-' + (1000 + Math.floor(Math.random()*9000));
+}
+let S = {
+  dust: 0,
+  vault: 0, vaultLast: 0, stars: 120, chron: [],
+  stats: { strength:4, intellect:5, endurance:5, tech:4, defense:3, morale:6 },
+  pop: 133174500,
+  popT: 0,
+  evo: 0,
+  cores: 0,
+  muts: [],
+  battlesUsed: 0,
+  battleDay: '',
+  seenIntro: false,
+  galName: genGalName(),
+  cos: { star:'classic', bg:'deep' },
+  cosOwned: ['classic','deep']
+};
+let M = null; // миссия
+let busy = false;
+function statSum(){ return Object.values(S.stats).reduce((a,b)=>a+b,0) - 27; }
+function maxOf(k){ const extra = (S.muts||[]).filter(m=>m.stat===k).reduce((a,m)=>a+m.power,0); return STAT_META[k].max + extra; }
+
+/* ================= ПЫЛЬ И ХРОНИКА (прототип: цифры /10) ================= */
+const DUST_RATE_PER_MS = 7 / 3600000;   // 7 пыли/час: 140 звёзд за 2 часа в полной версии
+const VAULT_CAP = 21;                   // хранилище: 3 часа
+const STARS_PER_BATCH = 14;             // партия «Создать звёзды»
+const GAL_MAX_STARS = 10000;            // всего звёзд в галактике (прототип)
+const GAL_START_STARS = 120;            // старт галактики
+function dustTick(){
+  const now = Date.now();
+  if(S.vaultLast) S.vault = Math.min(VAULT_CAP, (S.vault || 0) + (now - S.vaultLast) * DUST_RATE_PER_MS);
+  S.vaultLast = now;
+}
+function fmtClock(t){
+  const d = new Date(t), p = n => String(n).padStart(2, "0");
+  return p(d.getDate()) + "." + p(d.getMonth()+1) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+function chronAdd(txt){
+  if(!S.chron) S.chron = [];
+  S.chron.unshift({ t: Date.now(), x: txt });
+  if(S.chron.length > 300) S.chron.length = 300;
+}
+function renderChron(){
+  const list = document.getElementById("chron-list");
+  if(!list) return;
+  list.innerHTML = (S.chron && S.chron.length)
+    ? S.chron.map(e => `<div class="chron-item"><span class="chron-time">${fmtClock(e.t)}</span>${e.x}</div>`).join("")
+    : '<p class="note">Пока ничего не произошло — галактика только просыпается.</p>';
+}
+
+/* ================= СОХРАНЕНИЕ ================= */
+const SAVE_KEY = 'demiurg_save_v33';
+function saveGame(){
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ S, curTier, galLvl: GAL.lvl, galShape: GAL.shape }));
+  } catch(e){}
+}
+function loadGame(){
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return;
+    const d = JSON.parse(raw);
+    if(d && d.S){
+      Object.assign(S, d.S);
+      if(!S.cos) S.cos = { star:'classic', bg:'deep' };
+      if(S.vault === undefined) S.vault = 0;
+      if(S.vaultLast === undefined) S.vaultLast = 0;
+      if(S.stars === undefined) S.stars = GAL_START_STARS;
+      if(!S.chron) S.chron = [];
+      if(!S.popT) S.popT = Date.now();
+      dustTick(); regenTick();
+      if(!S.cosOwned) S.cosOwned = ['classic','deep'];
+      if(!S.galName) S.galName = genGalName();
+      if(d.curTier !== undefined) curTier = Math.min(4, Math.max(0, d.curTier|0));
+      if(d.galLvl !== undefined) GAL.lvl = d.galLvl;
+      if(d.galShape) GAL.shape = d.galShape;
+    }
+  } catch(e){}
+}
+
+/* ================= ЗВЁЗДЫ ================= */
+const cv = document.getElementById('stars'), cx = cv.getContext('2d');
+let stars = [];
+function initStars(){
+  cv.width = innerWidth; cv.height = innerHeight;
+  stars = Array.from({length:130}, () => ({
+    x: Math.random()*cv.width, y: Math.random()*cv.height,
+    r: Math.random()*1.4+.3, p: Math.random()*Math.PI*2, s: .5+Math.random()
+  }));
+}
+function drawStars(t){
+  cx.clearRect(0,0,cv.width,cv.height);
+  for(const st of stars){
+    const a = .3 + .5*Math.abs(Math.sin(t/1000*st.s + st.p));
+    cx.globalAlpha = a;
+    cx.fillStyle = '#cdd6ff';
+    cx.beginPath(); cx.arc(st.x, st.y, st.r, 0, 7); cx.fill();
+  }
+  cx.globalAlpha = 1;
+  requestAnimationFrame(drawStars);
+}
+initStars(); requestAnimationFrame(drawStars);
+addEventListener('resize', initStars);
+
+/* ================= ХЕЛПЕРЫ ================= */
+const scr = id => {
+  document.querySelectorAll('.screen').forEach(e=>e.classList.remove('on'));
+  document.getElementById(id).classList.add('on');
+};
+function dotsHTML(fx){
+  return '<div class="hints">' + Object.entries(fx).map(([k,v])=>{
+    const m = SCALE_META[k], size = Math.abs(v)<=10?'s':(Math.abs(v)<=20?'m':'l');
+    return `<span class="dot ${size}"><i style="background:${m.color}"></i><span style="color:${m.color}">${v>0?'▲':'▼'}</span></span>`;
+  }).join('') + '</div>';
+}
+function sName(k){
+  return (M && M.type==='battle' && k==='progress') ? 'Превосходство' : SCALE_META[k].name;
+}
+function chipsHTML(fx){
+  return Object.entries(fx).map(([k,v])=>{
+    const m = SCALE_META[k];
+    return `<span class="chip" style="color:${m.color}">${sName(k)} ${v>0?'+':''}${v}</span>`;
+  }).join('');
+}
+function applyFx(fx){
+  for(const [k,v] of Object.entries(fx)) M.scales[k] = Math.max(0, Math.min(100, M.scales[k]+v));
+}
+function checkDeath(){
+  if(M.scales.progress >= 100) return 'success';
+  if(M.scales.morale<=0) return 'morale';
+  if(M.scales.supply<=0) return 'supply';
+  if(M.scales.population<=0) return 'population';
+  return null;
+}
+
+const MTYPE = {
+  exp:    { tag:'Экспедиция', fat:20 },
+  quest:  { tag:'Задание',    fat:25 },
+  battle: { tag:'Бой',        fat:35 }
+};
+const ENEMY_NAMES = ['Кри-Зар', 'Дракониды Сигмы', 'Орден Пустоты', 'Халц-Империя', 'Брокеры Пыли'];
+function civStatus(){
+  if(M) return { label: M.typeName==='Бой' ? 'В бою' : (M.typeName==='Задание' ? 'На задании' : 'В экспедиции'), busy:true };
+  if(restTimer) return { label:'Отдыхает', busy:true };
+  return { label:'Дома', busy:false };
+}
+function fmtPop(n){ return n.toLocaleString('en-US'); }
+function popPct(){ return Math.min(100, Math.round(S.pop / MAXPOP * 100)); }
+function lossFor(type, tier){ return Math.max(8, Math.round(((MTYPE[type].fat) + (tier||0)*2) * (1 - S.stats.endurance/40))); }
+const POP_REGEN_MS = 21600000; // полная популяция за 6 часов
+function regenTick(){
+  if(!S.popT) S.popT = Date.now();
+  if(S.pop >= MAXPOP){ S.popT = Date.now(); return; }
+  const now = Date.now();
+  const rate = MAXPOP / POP_REGEN_MS * (1 + S.stats.endurance/100); // END +1% скорости за очко
+  S.pop = Math.min(MAXPOP, S.pop + Math.max(0, now - S.popT) * rate);
+  S.popT = now;
+}
+function evoCostFn(){ return 1 + Math.floor(S.evo/2); }
+function doEvolve(){
+  const cost = evoCostFn();
+  if(S.cores < cost){ toast('Не хватает ядер — для эволюции нужно ' + cost + ' ⭐'); return; }
+  const ks = Object.keys(STAT_META).filter(k => S.stats[k] < maxOf(k));
+  if(!ks.length){ toast('Все параметры достигли максимума'); return; }
+  S.cores -= cost; S.evo++;
+  const k = ks[Math.floor(Math.random()*ks.length)];
+  S.stats[k]++;
+  chronAdd('Эволюция: ' + STAT_META[k].name + ' → ' + S.stats[k] + ' (+1)');
+  if(document.getElementById('scr-civ').classList.contains('on')) renderCiv(); else renderHub();
+  toast('Эволюция: ' + STAT_META[k].name + ' → ' + S.stats[k] + ' (параметр выбирается случайно, как в оригинале)');
+  saveGame();
+}
+function grantMutation(stat, power){
+  if(!S.muts) S.muts = [];
+  const has = S.muts.find(m => m.stat === stat);
+  if(has){ has.power += power; mutPower = power; chronAdd('Мутация усилена: ' + STAT_META[stat].tag + ' +' + power); return stat; } // апгрейд вместо слабой
+  const free = Object.keys(STAT_META).filter(k => !S.muts.find(m=>m.stat===k));
+  if(!free.length){ // все 3 слота заняты — усиление случайной (двойная на высоком тире)
+    if(power >= 2){ const m = S.muts[Math.floor(Math.random()*S.muts.length)]; m.power += power; mutPower = power; return m.stat; }
+    return null;
+  }
+  const k = free.includes(stat) ? stat : free[Math.floor(Math.random()*free.length)];
+  S.muts.push({ stat: k, power });
+  chronAdd('Мутация: ' + STAT_META[k].tag + ' +' + power);
+  mutPower = power;
+  return k;
+}
+
+/* ================= КОСМЕТИКА ЗА ЯДРА ================= */
+const STAR_STYLES = [
+ { id:'classic',  name:'Классика (тёплое ядро, синие края)', cost:0,
+   map:c=>c },
+ { id:'emerald',  name:'Изумруд', cost:2,
+   map:c=>[Math.round(c[1]*0.82+25), Math.round(c[0]*0.7+45), Math.round(c[2]*0.65+12)] },
+ { id:'ruby',     name:'Рубин', cost:2,
+   map:c=>[Math.round(c[0]*0.9+45), Math.round(c[1]*0.5+10), Math.round(c[2]*0.75+25)] },
+ { id:'amethyst', name:'Аметист', cost:3,
+   map:c=>[Math.round(c[0]*0.7+55), Math.round(c[1]*0.55+18), Math.min(255, Math.round(c[2]*0.9+60))] }
+];
+const BG_STYLES = [
+ { id:'deep',  name:'Глубокий космос', cost:0,
+   grad:['#04040f','#060818','#0a0f24'], neb1:'rgba(40,60,140,0.13)', neb2:'rgba(90,50,130,0.10)' },
+ { id:'azure', name:'Лазурная туманность', cost:3,
+   grad:['#030817','#041226','#062038'], neb1:'rgba(60,150,200,0.16)', neb2:'rgba(80,180,190,0.12)' },
+ { id:'ember', name:'Пепел и угли', cost:3,
+   grad:['#0d0508','#160a10','#1c0f14'], neb1:'rgba(180,70,50,0.12)', neb2:'rgba(120,40,90,0.10)' }
+];
+const SHAPE_SHOP = [
+  { id:'random',  name:'🎲 Случайная', cost:100,  desc:'любая базовая, кроме текущей' },
+  { id:'Спираль', name:'Спираль',      cost:1000 },
+  { id:'Линза',   name:'Линза',        cost:1000 },
+  { id:'Кольцо',  name:'Кольцо',       cost:1000 },
+  { id:'Вихрь',   name:'✦ Вихрь',      cost:10000, desc:'ультра-редкая форма' }
+];
+function setShape(ns){
+  GAL.shape = ns;
+  const n = Math.min(S.stars, GAL_MAX_STARS); // фактическое число звёзд
+  GAL.parts = [];
+  for(let i=0;i<n;i++) GAL.parts.push(galMake());
+  renderCosPanel(); galNameLbl(); saveGame();
+}
+function buyShape(kind, val){
+  if(kind==='random'){
+    if(S.cores < 100){ toast('Не хватает ядер: случайная форма — 100 ⭐'); return; }
+    const base = ['Спираль','Линза','Кольцо'].filter(x=>x!==GAL.shape);
+    const ns = base[Math.floor(Math.random()*base.length)];
+    S.cores -= 100; setShape(ns);
+    toast('Галактика приняла форму «' + ns + '» ✦');
+    return;
+  }
+  const cost = val==='Вихрь' ? 10000 : 1000;
+  if(GAL.shape === val){ toast('Эта форма уже текущая'); return; }
+  if(S.cores < cost){ toast('Не хватает ядер: нужно ' + cost + ' ⭐'); return; }
+  S.cores -= cost; setShape(val);
+  toast('Галактика приняла форму «' + val + '» ✦');
+}
+function starStyle(){ return STAR_STYLES.find(x=>x.id===S.cos.star) || STAR_STYLES[0]; }
+function bgStyle(){ return BG_STYLES.find(x=>x.id===S.cos.bg) || BG_STYLES[0]; }
+function baseCol(t){ return t<0.25 ? [255,214,150] : (t<0.55 ? [235,228,210] : [150,180,255]); }
+function recolorGalaxy(){
+  if(!GAL.parts) return;
+  const st = starStyle();
+  for(const p of GAL.parts) p.col = st.map(baseCol(p.bt));
+}
+function galNameLbl(){
+  const txt = (S.galName ? S.galName + ' · ' : '') + GAL.shape;
+  const el = document.getElementById('gal-shape-name');
+  if(el) el.textContent = txt;
+  const pl = document.getElementById('gal-plate');
+  if(pl) pl.textContent = txt;
+}
+function renderCosPanel(){
+  const shapeRows = SHAPE_SHOP.map(sh=>{
+    const same = sh.id!=='random' && GAL.shape===sh.id;
+    const dis = same || S.cores < sh.cost;
+    return `<button class="btn ${same?'gold':'secondary'}" data-shape="${sh.id}" ${dis?'disabled':''}>${sh.name} — ${sh.cost} ⭐${sh.desc?' <small>('+sh.desc+')</small>':''}</button>`;
+  }).join('');
+  const starRows = STAR_STYLES.map(s=>{
+    const owned = S.cosOwned.includes(s.id), on = S.cos.star===s.id;
+    const dis = !owned && S.cores < s.cost;
+    return `<button class="btn ${on?'gold':'secondary'}" data-star="${s.id}" ${dis?'disabled':''}>${owned ? s.name + (on?' · выбрана':'') : s.name + ' — ' + s.cost + ' ⭐'}</button>`;
+  }).join('');
+  const bgRows = BG_STYLES.map(g=>{
+    const owned = S.cosOwned.includes(g.id), on = S.cos.bg===g.id;
+    const dis = !owned && S.cores < g.cost;
+    return `<button class="btn ${on?'gold':'secondary'}" data-bg="${g.id}" ${dis?'disabled':''}>${owned ? g.name + (on?' · выбран':'') : g.name + ' — ' + g.cost + ' ⭐'}</button>`;
+  }).join('');
+  document.getElementById('hub-panel').innerHTML = `
+    <div class="panel">
+    <h2>Облик галактики</h2>
+    <h3>Косметика за Звёздные ядра</h3>
+    <p>Ядра: <b class="dust">${S.cores} ⭐</b>. Косметика меняет только вид галактики и не влияет на баланс — как договорились: донат украшает, но не решает.</p>
+    <div class="civ-label">Имя галактики: ${S.galName ? '«' + S.galName + '»' : '— безымянная —'}</div>
+    <div class="name-row">
+      <button class="btn gold" id="gal-name-rnd" style="width:100%;margin:0;padding:10px 14px;">🎲 Случайное имя — 1 ⭐</button>
+      <div class="mut-row" style="padding:0;display:block;">Своё имя: введите его в поле ниже и нажмите кнопку под полем</div>
+      <input id="gal-name-in" maxlength="24" placeholder="Придумайте название">
+      <button class="btn gold" id="gal-name-btn" style="width:100%;margin:0;padding:10px 14px;">✍ Своё имя — 10 ⭐</button>
+    </div>
+    <div class="civ-label" style="margin-top:12px;">Цвет звёзд</div>
+    ${starRows}
+    <div class="civ-label" style="margin-top:12px;">Фон неба</div>
+    ${bgRows}
+    <div class="civ-label" style="margin-top:12px;">Форма галактики: ${GAL.shape}</div>
+    ${shapeRows}
+    <button class="btn secondary" id="btn-back">← Назад</button>
+    </div>`;
+  document.getElementById('gal-name-rnd').onclick = renameGalaxyRandom;
+  document.getElementById('gal-name-btn').onclick = renameGalaxyCustom;
+  document.querySelectorAll('[data-star]').forEach(b=> b.onclick = ()=>buyCos('star', b.dataset.star));
+  document.querySelectorAll('[data-bg]').forEach(b=> b.onclick = ()=>buyCos('bg', b.dataset.bg));
+  document.querySelectorAll('[data-shape]').forEach(b=> b.onclick = ()=>{ const v=b.dataset.shape; buyShape(v==='random'?'random':'named', v); });
+  document.getElementById('btn-back').onclick = renderHub;
+}
+function openCosmetics(){ renderCosPanel(); }
+function buyCos(kind, id){
+  const list = kind==='star' ? STAR_STYLES : BG_STYLES;
+  const item = list.find(x=>x.id===id);
+  if(!item) return;
+  const owned = S.cosOwned.includes(id);
+  if(owned){
+    if(kind==='star'){ S.cos.star = id; recolorGalaxy(); }
+    else S.cos.bg = id;
+    toast(item.name + ' — выбрано'); saveGame(); renderCosPanel(); galDust();
+    return;
+  }
+  if(S.cores < item.cost){ toast('Не хватает ядер: нужно ' + item.cost + ' ⭐'); return; }
+  S.cores -= item.cost; S.cosOwned.push(id);
+  if(kind==='star'){ S.cos.star = id; recolorGalaxy(); } else S.cos.bg = id;
+  saveGame(); renderCosPanel(); galDust();
+  toast('Открыто: ' + item.name + ' ✦');
+}
+function renameGalaxyRandom(){
+  if(S.cores < 1){ toast('Не хватает ядра: случайное имя — 1 ⭐'); return; }
+  S.cores -= 1; S.galName = genGalName();
+  saveGame(); renderCosPanel(); galNameLbl();
+  toast('Каталог присвоил новое имя: «' + S.galName + '» ✦');
+}
+function renameGalaxyCustom(){
+  const inp = document.getElementById('gal-name-in');
+  const v = (inp.value||'').trim();
+  if(!v){ toast('Введите имя галактики'); return; }
+  if(S.cores < 10){ toast('Не хватает ядер: своё имя — 10 ⭐'); return; }
+  S.cores -= 10; S.galName = v.slice(0,24);
+  saveGame(); renderCosPanel(); galNameLbl();
+  toast('Галактика названа: «' + S.galName + '» ✦');
+}
+
+/* ================= СБРОС ПРОГРЕССА ================= */
+let resetArmed = false, resetT = null;
+function onReset(){
+  const b = document.getElementById('btn-reset');
+  if(!resetArmed){
+    resetArmed = true;
+    b.textContent = '♻ Точно сбросить всё? Нажмите ещё раз';
+    b.style.background = '#5a1a1a';
+    clearTimeout(resetT);
+    resetT = setTimeout(()=>{ resetArmed = false; renderHub(); }, 5000);
+    return;
+  }
+  resetArmed = false; clearTimeout(resetT);
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  S.dust = 0; S.cores = 0; S.evo = 0; S.pop = 133174500; S.muts = [];
+  S.stats = { strength:4, intellect:5, endurance:5, tech:4, defense:3, morale:6 };
+  S.battlesUsed = 0; S.battleDay = ''; S.stars = GAL_START_STARS;
+  S.cos = { star:'classic', bg:'deep' }; S.cosOwned = ['classic','deep']; S.galName = genGalName();
+  S.chron = []; S.popT = Date.now();
+  curTier = 0;
+  GAL.lvl = 0; GAL.parts = null; GAL.bgStars = null;
+  GAL.shape = ['Спираль','Линза','Кольцо'][Math.floor(Math.random()*3)];
+  GAL.tzoom = 1; GAL.zoom = 1; GAL.trot = 0.35; GAL.rot = 0.35;
+  GAL.ttiltX = 0.38; GAL.tiltX = 0.38; GAL.tturnY = 0; GAL.turnY = 0;
+  renderHub();
+  toast('Прогресс сброшен — начинается новая галактика');
+}
+
+function openTestMenu(){
+  const statRows = Object.entries(STAT_META).map(([k,m])=>{
+    const cur = S.stats[k], max = maxOf(k);
+    const mutTag = (S.muts||[]).some(x=>x.stat===k) ? ' 🧬' : '';
+    return `<div class="tm-stat">
+      <div class="sg-label" style="color:${m.color}">${m.tag} ${cur}/${max}${mutTag}</div>
+      <div class="tm-grid">
+        <button class="btn secondary" data-ts="${k}" data-d="-1">−1</button>
+        <button class="btn secondary" data-ts="${k}" data-d="1">+1</button>
+        <button class="btn secondary" data-ts="${k}" data-d="5">+5</button>
+        <button class="btn secondary" data-ts="${k}" data-d="max">MAX</button>
+      </div>
+      <div class="tm-grid">
+        <button class="btn secondary" data-mut="${k}" data-p="1">🧬+1</button>
+        <button class="btn secondary" data-mut="${k}" data-p="2">🧬+2</button>
+        <button class="btn secondary" data-mut="${k}" data-p="3">🧬+3</button>
+        <button class="btn secondary" data-clear-mut="${k}">✕ снять</button>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('hub-panel').innerHTML = `
+    <div class="panel">
+    <h2>🛠 Тест-меню</h2>
+    <h3>Ресурсы</h3>
+    <div class="tm-grid">
+      <button class="btn secondary" data-dust="100">Пыль +100</button>
+      <button class="btn secondary" data-dust="1000">Пыль +1000</button>
+      <button class="btn secondary" data-dust="0">Пыль: 0</button>
+    </div>
+    <div class="tm-grid">
+      <button class="btn secondary" data-core="1">Ядра +1</button>
+      <button class="btn secondary" data-core="5">Ядра +5</button>
+      <button class="btn secondary" data-core="20">Ядра +20</button>
+      <button class="btn secondary" data-core="1000">Ядра +1000</button>
+      <button class="btn secondary" data-core="0">Ядра: 0</button>
+    </div>
+    <h3>Статы и мутации</h3>
+    ${statRows}
+    <p class="note">Мутации работают по правилам игры: усиливают существующую мутацию стата; если все 3 слота заняты, а стат новый — усиливается случайная существующая. Стат не поднимется выше максимума. Всё применяется мгновенно и сохраняется.</p>
+    <button class="btn secondary" id="btn-back">← Назад</button>
+    </div>`;
+  document.querySelectorAll('[data-dust]').forEach(b=> b.onclick = ()=>{ const v=+b.dataset.dust; S.dust = v ? S.dust+v : 0; saveGame(); openTestMenu(); toast('🛠 пыль: ' + S.dust); });
+  document.querySelectorAll('[data-core]').forEach(b=> b.onclick = ()=>{ const v=+b.dataset.core; S.cores = v ? S.cores+v : 0; saveGame(); openTestMenu(); toast('🛠 ядра: ' + S.cores); });
+  document.querySelectorAll('[data-ts]').forEach(b=> b.onclick = ()=>{ const k=b.dataset.ts, d=b.dataset.d, max=maxOf(k); if(d==='max'){ S.stats[k]=max; } else { S.stats[k]=Math.max(1, Math.min(max, S.stats[k]+ +d)); } saveGame(); openTestMenu(); });
+  document.querySelectorAll('[data-mut]').forEach(b=> b.onclick = ()=>{ const k=b.dataset.mut, p=+b.dataset.p; mutPower=0; const r=grantMutation(k,p); if(r){ toast('🛠 мутация: ' + STAT_META[r].tag + ' +' + mutPower + ' к максимуму'); } else { toast('🛠 все слоты заняты — мутация не встала'); } saveGame(); openTestMenu(); });
+  document.querySelectorAll('[data-clear-mut]').forEach(b=> b.onclick = ()=>{ const k=b.dataset.clearMut; S.muts = (S.muts||[]).filter(m=>m.stat!==k); saveGame(); openTestMenu(); toast('🛠 мутация снята: ' + STAT_META[k].tag); });
+  document.getElementById('btn-back').onclick = renderHub;
+}
+
+function resumeMission(){
+  if(!M){ renderHub(); return; }
+  renderScales(); buildDeck(); scr('scr-mission');
+}
+function renderHub(){
+  document.getElementById('hub-dust').textContent = 'Пыль: ' + S.dust + ' · Ядра: ' + S.cores;
+  const st = civStatus();
+  const eLoss = lossFor('exp', curTier), qLoss = lossFor('quest', curTier), bLoss = lossFor('battle', curTier);
+  const eFit = popPct() > eLoss + 5, qFit = popPct() > qLoss + 5, bFit = popPct() > bLoss + 5;
+  const curT = TIERS[curTier];
+  const qOk = S.stats.intellect >= curT.intReq;
+  const bOk = S.stats.strength >= curT.strReq && S.stats.defense >= curT.defReq;
+  const eOk = S.stats.tech >= curT.tecReq;
+  const cells = Object.entries(STAT_META).map(([k,m])=>{
+    const cur = S.stats[k], max = maxOf(k);
+    return `<div class="sg-cell">
+      <div class="sg-label" style="color:${m.color}">${m.tag}</div>
+      <div class="sg-bar"><div class="sg-fill" style="width:${Math.round(cur/max*100)}%;background:${m.color}"></div></div>
+      <div class="sg-val">${cur} / ${max}</div>
+    </div>`;
+  }).join('');
+  let actions;
+  if(st.busy){
+    actions = `
+      <p class="busy-note">Цивилизация занята — ${st.label.toLowerCase()}. Пока миссия не завершена, другие задания недоступны.</p>
+      ${M ? `<button class="btn gold" id="btn-resume">▶ Вернуться в миссию — ${M.typeName} · карта ${Math.min(M.idx+1,M.deck.length)} из ${M.deck.length}</button>` : ''}`;
+  } else {
+    actions = `
+      ${(!eFit && !qFit && !bFit) ? '<p class="note">Популяция ослаблена — ни одна миссия не по зубам. Нужен отдых.</p>' : ''}
+      <div class="tier-row">${TIERS.map((t,i)=>{
+        const open = statSum() >= t.req;
+        return `<button class="tier-btn ${i===curTier?'sel':''} ${open?'':'locked'}" data-tier="${i}">${TN[i]}${open?'':`<small>+${t.req-statSum()}</small>`}</button>`;
+      }).join('')}</div>
+      <div class="tier-hint">Тир «${curT.name}» · замах врага −${curT.windLo}…−${curT.windHi} · победа: ${curT.dust} пыли, ядро ${Math.round(curT.core*100)}%</div>
+      <button class="btn" id="btn-exp" ${eFit&&eOk?'':'disabled'}>▶ Экспедиция ${TN[curTier]} · TEC ${curT.tecReq} ${eOk?'✓':'✗'} (−${eLoss}% популяции)</button>
+      <button class="btn secondary" id="btn-quest" ${qFit&&qOk?'':'disabled'}>◆ Задание ${TN[curTier]} · INT ${curT.intReq} ${qOk?'✓':'✗'} (−${qLoss}% популяции)</button>
+      <button class="btn gold" id="btn-battle" ${bFit&&bOk?'':'disabled'}>⚔ Бой ${TN[curTier]} · STR ${curT.strReq} DEF ${curT.defReq} ${bOk?'✓':'✗'} (−${bLoss}% популяции · сейчас ${popPct()}%)</button>
+      <button class="btn secondary" id="btn-rest">Отдых (45 с в прототипе)</button>`;
+  }
+  document.getElementById('hub-panel').innerHTML = `
+    <button class="btn secondary" id="btn-civ">🧬 Цивилизация — ${st.label}</button>
+    ${actions}
+    <button class="btn secondary" id="btn-cos">🛍 Облик галактики — косметика за ⭐</button>
+    <button class="btn secondary" id="btn-galaxy">✦ Моя галактика</button>
+    <button class="btn secondary" id="btn-reset" style="margin-top:6px;font-size:12.5px;">♻ Сброс прогресса</button>
+    <button class="btn secondary" id="btn-test" style="margin-top:6px;font-size:12.5px;">🛠 Тест-меню</button>
+    <p class="note">Прогресс сохраняется автоматически в этом браузере. В полной версии: выбор тира миссии, поиск цивилизаций, две цивилизации и больше.</p>`;
+  document.getElementById('btn-civ').onclick = ()=>openCiv('hub');
+  document.getElementById('btn-galaxy').onclick = openGalaxy;
+  const cosBtn = document.getElementById('btn-cos');
+  if(cosBtn) cosBtn.onclick = openCosmetics;
+  const rstBtn = document.getElementById('btn-reset');
+  if(rstBtn) rstBtn.onclick = onReset;
+  const tstBtn = document.getElementById('btn-test');
+  if(tstBtn) tstBtn.onclick = openTestMenu;
+  if(st.busy && M) document.getElementById('btn-resume').onclick = resumeMission;
+  if(!st.busy){
+    document.getElementById('btn-exp').onclick = ()=>startMission('exp');
+    document.getElementById('btn-quest').onclick = openQuestSetup;
+    document.getElementById('btn-battle').onclick = openBattleSetup;
+    document.getElementById('btn-rest').onclick = startRest;
+    document.querySelectorAll('.tier-btn').forEach(b=>{ b.onclick = ()=>{ curTier = +b.dataset.tier; renderHub(); }; });
+  }
+}
+
+/* ================= ЭКРАН ЦИВИЛИЗАЦИИ ================= */
+let civFrom = 'hub';
+const STAT_HINTS = {
+  strength:  'Сила — урон по противнику в боях. Бои высоких тиров требуют запаса Силы.',
+  intellect: 'Интеллект — открывает задания и растёт от них. Чем выше INT, тем доступнее тир задания.',
+  endurance: 'Выносливость — смягчает потери популяции в миссиях и ускоряет её восстановление: +1% скорости за каждое очко.',
+  tech:      'Технологии — открывают экспедиции. Чем выше TEC, тем доступнее тир экспедиции.',
+  defense:   'Защита — снижает урон замахов противника в боях. Бои высоких тиров требуют запаса Защиты.',
+  morale:    'Мораль — держит шкалу морали миссии на плаву. Если мораль упадёт до нуля, миссия провалена.'
+};
+function openCiv(from){
+  civFrom = from || 'hub';
+  regenTick();
+  renderCiv();
+  scr('scr-civ');
+}
+function renderCiv(){
+  const panel = document.getElementById('civ-panel');
+  if(!panel) return;
+  const st = civStatus();
+  const cells = Object.entries(STAT_META).map(([k,m])=>{
+    const cur = S.stats[k], max = maxOf(k);
+    return `<div class="sg-cell">
+      <div class="sg-label" style="color:${m.color}">${m.tag}</div>
+      <div class="sg-bar"><div class="sg-fill" style="width:${Math.round(cur/max*100)}%;background:${m.color}"></div></div>
+      <div class="sg-val">${cur} / ${max}</div>
+    </div>`;
+  }).join('');
+  const muts = [0,1,2].map(i=>{
+    const m = (S.muts||[])[i];
+    return m
+      ? `<button class="mut-slot act" data-mi="${i}" title="Открыть мутацию">🧬 ${STAT_META[m.stat].tag} +${m.power}</button>`
+      : `<span class="mut-slot">○ пусто</span>`;
+  }).join('');
+  const hints = Object.entries(STAT_META).map(([k,m])=>
+    `<div class="hint-row"><span class="hint-tag" style="color:${m.color}">${m.tag}</span><span>${STAT_HINTS[k]}</span></div>`).join('');
+  panel.innerHTML = `
+    <div class="civ-card">
+      <div class="civ-banner"></div>
+      <div class="civ-head">
+        <div>
+          <div class="civ-name">🧬 Люминары</div>
+          <div class="civ-status${st.busy?' busy':''}">${st.label}</div>
+        </div>
+        <div class="civ-dna">🧬</div>
+      </div>
+      <div class="civ-pop">
+        <div class="civ-label">⌂ Популяция</div>
+        <div class="popbar"><div class="popfill" id="civ-popfill" style="width:${popPct()}%"></div></div>
+        <div class="pop-val" id="civ-pop">${fmtPop(Math.round(S.pop))}</div>
+        <div class="note" style="margin-top:6px;">Восстанавливается сама: полная — за 6 часов, END ускоряет.</div>
+      </div>
+      <div class="stat-grid">${cells}</div>
+      <div class="mut-row">${muts}</div>
+      <div style="padding:0 14px 14px;">
+        <button class="btn gold" id="btn-evolve" style="margin-top:0;">🪄 Эволюция — ${evoCostFn()} ⭐</button>
+      </div>
+    </div>
+    <div class="panel">
+      <details class="hint-box">
+        <summary>Что за что отвечает</summary>
+        ${hints}
+      </details>
+    </div>
+    <button class="btn secondary" id="btn-civ-back">← Назад</button>`;
+  document.getElementById('btn-evolve').onclick = doEvolve;
+  document.getElementById('btn-civ-back').onclick = ()=>{
+    if(civFrom === 'galaxy') openGalaxy(); else { renderHub(); scr('scr-hub'); }
+  };
+  panel.querySelectorAll('.mut-slot.act').forEach(b=>{ b.onclick = ()=>openMutMenu(+b.dataset.mi); });
+}
+function openMutMenu(idx){
+  const m = (S.muts||[])[idx];
+  if(!m){ renderCiv(); return; }
+  const meta = STAT_META[m.stat];
+  const cost = m.power * 20;
+  document.getElementById('civ-panel').innerHTML = `
+    <div class="panel">
+      <h2>🧬 Мутация ${meta.tag} +${m.power}</h2>
+      <h3>${meta.name}</h3>
+      <p>Мутация подняла потолок параметра на +${m.power}: максимум ${meta.tag} теперь ${maxOf(m.stat)} вместо базового ${meta.max}.</p>
+      <p class="note">Мутацию можно снять за пыль: потолок ${meta.tag} вернётся к ${meta.max}, а потраченная на неё пыль не возвращается.</p>
+      <button class="btn gold" id="btn-mut-cancel" ${S.dust >= cost ? '' : 'disabled'}>Снять за ${cost} пыли</button>
+      <button class="btn secondary" id="btn-mut-back">← Назад</button>
+    </div>`;
+  document.getElementById('btn-mut-back').onclick = renderCiv;
+  document.getElementById('btn-mut-cancel').onclick = ()=>{
+    if(S.dust < cost){ toast('Не хватает пыли — снятие стоит ' + cost); return; }
+    S.dust -= cost;
+    S.muts = S.muts.filter((x,i)=>i !== idx);
+    chronAdd('Мутация снята: ' + meta.tag + ' +' + m.power + ' (−' + cost + ' пыли)');
+    toast('Мутация снята — потолок ' + meta.tag + ' вернулся к ' + meta.max);
+    renderCiv(); saveGame();
+  };
+}
+
+function openQuestSetup(){
+  const opts = Object.entries(S.stats).map(([k,v])=>
+    `<button class="btn secondary" data-stat="${k}">◆ ${STAT_META[k].tag} — сейчас ${v} / ${maxOf(k)}</button>`).join('');
+  document.getElementById('hub-panel').innerHTML = `
+    <div class="panel">
+    <h2>Задание</h2>
+    <h3>Выберите специализацию</h3>
+    <p>Цивилизация будет развиваться в выбранном направлении. Тир «${TIERS[curTier].name}» (INT ${TIERS[curTier].intReq}). При успехе с шансом 35% стат подрастёт на 1. С шансом ${Math.round(TIERS[curTier].mutCh*100)}% успех обернётся МУТАЦИЕЙ — максимум стата поднимется на ${MUT.power[curTier]}. Мутация приходит в стат выбранной специализации, но каждый стат мутирует лишь раз.</p>
+    ${opts}
+    <button class="btn secondary" id="btn-back">← Назад</button>
+    </div>`;
+  document.querySelectorAll('#hub-panel [data-stat]').forEach(b=>{
+    b.onclick = ()=> startMission('quest', b.dataset.stat);
+  });
+  document.getElementById('btn-back').onclick = ()=>renderHub();
+}
+
+function makeEnemy(){
+  const sc = 0.8 + curTier*0.225; // масштаб врага от тира: ×0.8 … ×1.9
+  const stats = {};
+  for(const k of Object.keys(S.stats)) stats[k] = Math.max(1, Math.round((S.stats[k] + Math.floor(Math.random()*3) - 1) * sc));
+  return { name: ENEMY_NAMES[Math.floor(Math.random()*ENEMY_NAMES.length)], stats };
+}
+
+function openBattleSetup(){
+  const curT = TIERS[curTier];
+  if(S.stats.strength < curT.strReq || S.stats.defense < curT.defReq){
+    toast('Для боя тира ' + TN[curTier] + ' нужно: STR ' + curT.strReq + ', DEF ' + curT.defReq);
+    renderHub(); return;
+  }
+  const enemy = makeEnemy();
+  const statsHTML = Object.entries(enemy.stats).map(([k,v])=>
+    `<span class="stat" style="color:${STAT_META[k].color}">${STAT_META[k].name} ${v}</span>`).join('');
+  document.getElementById('hub-panel').innerHTML = `
+    <div class="panel">
+    <h2>${enemy.name}</h2>
+    <h3>Противник тира ${TN[curTier]} «${curT.name}» · претендует на ваш сектор</h3>
+    <div class="statline">${statsHTML}</div>
+    <p>Победа принесёт Звёздное ядро. Противник замахивается заранее — красная плашка покажет, куда он целится и какой силы удар. Опция со щитом 🛡 на карте его отражает, но обычно слабее в награде. Превосходство до 100 — победа. Но и у противника полоса превосходства растёт каждый ход: тянуть время нельзя.</p>
+    <p class="note">Бой обойдётся цивилизации в ~35% популяции (потери смягчает END). Лимит боёв — только популяция: отдохнули, популяция восстановилась — снова можно в бой.</p>
+    <button class="btn gold" id="btn-fight">⚔ В бой</button>
+    <button class="btn secondary" id="btn-back">← Назад</button>
+    </div>`;
+  document.getElementById('btn-fight').onclick = ()=>startMission('battle', null, enemy);
+  document.getElementById('btn-back').onclick = ()=>renderHub();
+}
+
+/* ================= ОТДЫХ ================= */
+let restTimer = null;
+function startRest(){
+  scr('scr-rest');
+  let left = 45;
+  const bar = document.getElementById('rest-bar'), txt = document.getElementById('rest-time');
+  bar.style.width = '0%';
+  clearInterval(restTimer);
+  restTimer = setInterval(()=>{
+    left--;
+    bar.style.width = ((45-left)/45*100) + '%';
+    txt.textContent = 'Осталось: ' + left + ' с';
+    if(left<=0){ clearInterval(restTimer); finishRest(); }
+  }, 1000);
+}
+document.getElementById('btn-skip-rest').onclick = ()=>{ clearInterval(restTimer); restTimer = null; finishRest(); };
+function finishRest(){ S.pop = MAXPOP; S.popT = Date.now(); restTimer = null; saveGame(); renderHub(); scr('scr-hub'); }
+
+/* ================= МИССИЯ ================= */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function startMission(type, questStat, enemy){
+  if(M){ resumeMission(); return; } // цивилизация уже в миссии — вернём её в текущую
+  const curT = TIERS[curTier];
+  if(type==='quest' && S.stats.intellect < curT.intReq){ toast('Для задания тира ' + TN[curTier] + ' нужно INT ' + curT.intReq); return; }
+  if(type==='battle' && (S.stats.strength < curT.strReq || S.stats.defense < curT.defReq)){ toast('Для боя нужно STR ' + curT.strReq + ' и DEF ' + curT.defReq); return; }
+  if(type==='exp' && S.stats.tech < curT.tecReq){ toast('Для экспедиции тира ' + TN[curTier] + ' нужно TEC ' + curT.tecReq); return; }
+  const drain = curTier * 5; // высокий тир — скромнее стартовые шкалы
+  const f = 100 - popPct();
+  const pool = type==='exp' ? CARDS : (type==='quest' ? QUEST_CARDS : BATTLE_CARDS);
+  chronAdd('Отправка: ' + MTYPE[type].tag + ' · тир ' + TN[curTier] + (enemy && enemy.name ? ' · противник: ' + enemy.name : ''));
+  M = {
+    type, questStat, enemy,
+    tier: curTier,
+    fatCost: MTYPE[type].fat,
+    typeName: MTYPE[type].tag,
+    deck: shuffle([...pool]).slice(0,14),
+    idx: 0,
+    pendingStrike: null,
+    eProg: type==='battle' ? 0 : null,
+    scales: {
+      progress: type==='battle' ? 0 : 10,
+      morale: Math.max(15, Math.round(60 - f*0.4 - drain)),
+      supply: Math.max(15, Math.round(60 - f*0.4 - drain)),
+      population: Math.max(20, Math.round(70 - f*0.3 - drain))
+    }
+  };
+  renderScales();
+  buildDeck();
+  scr('scr-mission');
+}
+
+function enemyStrike(){
+  const e = M.enemy;
+  // цель выбирается взвешенно по статам врага: его «почерк» бьёт чаще, но все шкалы под угрозой
+  const bag = [];
+  for(const k in e.stats) for(let i=0;i<e.stats[k];i++) bag.push(k);
+  const top = bag[Math.floor(Math.random()*bag.length)];
+  const target = { strength:'population', intellect:'morale', tech:'supply', endurance:'progress', defense:'progress', morale:'morale' }[top];
+  const t = TIERS[M.tier];
+  let dmg = -(t.windLo + Math.floor(Math.random()*(t.windHi - t.windLo + 1)));
+  dmg = Math.round(dmg * (1 - Math.min(0.4, S.stats.defense * 0.02))); // DEF смягчает замах (до −40%)
+  return { target, dmg };
+}
+
+function renderThreat(){
+  const el = document.getElementById('threat');
+  if(M.type!=='battle' || !M.pendingStrike){ el.classList.remove('on'); el.innerHTML=''; return; }
+  el.classList.add('on');
+  el.innerHTML = `⚔ Удар по <b>${M.pendingStrike.target==='population' ? 'мощности двигателя' : sName(M.pendingStrike.target)}</b> ${M.pendingStrike.dmg} <small>· 🛡 отражает</small>`;
+}
+
+function enemyChips(fx){
+  return Object.entries(fx).map(([k,v])=>
+    `<span class="chip" style="color:#ef6461">⚔ ${(k==='population'?'Двигатель':sName(k))} ${v}</span>`).join('');
+}
+
+function renderScales(){
+  const el = document.getElementById('scales');
+  const enemyRow = (M.type==='battle')
+    ? `<div class="scale-row"><span class="scale-name" style="color:#ef6461">Противник</span><div class="scale-bar"><div class="scale-fill" style="width:${M.eProg}%;background:#ef6461"></div></div><span class="scale-val">${M.eProg}</span></div>`
+    : '';
+  el.innerHTML = enemyRow + Object.entries(M.scales).map(([k,v])=>{
+    const m = SCALE_META[k];
+    const crit = (k!=='progress' && v<=15) ? ' crit' : '';
+    return `<div class="scale-row${crit}">
+      <span class="scale-name" style="color:${m.color}">${m.short||m.name}</span>
+      <div class="scale-bar"><div class="scale-fill" style="width:${v}%;background:${m.color}"></div></div>
+      <span class="scale-val">${v}</span></div>`;
+  }).join('');
+  document.getElementById('deck-counter').textContent = `Событие ${Math.min(M.idx+1, M.deck.length)} из ${M.deck.length}`;
+  renderThreat();
+}
+
+function buildDeck(){
+  const zone = document.getElementById('deck');
+  zone.innerHTML = '';
+  M.deck.forEach((c, i) => {
+    if(i < M.idx || i > M.idx + 2) return; // пропускаем разыгранные, рендерим только верхние 3
+    zone.appendChild(cardEl(c, i));
+  });
+  // порядок в DOM: ниже по колоде — глубже (z-index меньше)
+  const children = [...zone.children];
+  children.forEach((ch, i) => ch.style.zIndex = 100 - i);
+}
+
+function cardEl(c, deckIdx){
+  const el = document.createElement('div');
+  el.className = 'card';
+  const alt = c.alt;
+  const altOk = alt && Object.entries(alt.req).every(([k,v])=>S.stats[k]>=v);
+  const altReqTxt = alt ? Object.entries(alt.req).map(([k,v])=>`${STAT_META[k].name} ${v}`).join(', ') : '';
+  el.innerHTML = `
+    <div class="tag">${M.typeName}</div>
+    <div class="text">${c.t}</div>
+    <div class="opt left" data-side="n">
+      <div class="dir">${c.n.blk?'🛡 ':''}← ОТКАЗ</div>
+      <div class="txt">${c.n.rt}</div>
+      ${dotsHTML(c.n.fx)}
+    </div>
+    <div class="opt right" data-side="y">
+      <div class="dir">${c.y.blk?'🛡 ':''}ДЕЙСТВИЕ →</div>
+      <div class="txt">${c.y.rt}</div>
+      ${dotsHTML(c.y.fx)}
+    </div>
+    ${alt ? `<button class="alt-btn" ${altOk?'':'disabled'}>⚙ Особое решение${altOk?'':`<small>нужно: ${altReqTxt}</small>`}</button>` : ''}`;
+
+  if(alt && altOk) el.querySelector('.alt-btn').onclick = e => {
+    e.stopPropagation();
+    choose('alt', c, el);
+  };
+  attachSwipe(el, c);
+  return el;
+}
+
+function attachSwipe(el, c){
+  let sx=0, sy=0, dx=0, dragging=false;
+  const zone = document.getElementById('deck');
+  el.addEventListener('pointerdown', e=>{
+    if(busy) return;
+    dragging=true; sx=e.clientX; sy=e.clientY;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', e=>{
+    if(!dragging||busy) return;
+    dx = e.clientX - sx;
+    const dy = (e.clientY - sy) * .15;
+    el.style.transform = `translate(${dx}px,${dy}px) rotate(${dx*.05}deg)`;
+    el.querySelector('.opt.left').classList.toggle('active', dx < -30);
+    el.querySelector('.opt.right').classList.toggle('active', dx > 30);
+  });
+  const up = e=>{
+    if(!dragging||busy) return;
+    dragging=false;
+    if(Math.abs(dx) > 80){
+      choose(dx>0 ? 'y' : 'n', c, el);
+    } else {
+      el.style.transform = ''; el.style.transition = 'transform .2s';
+      setTimeout(()=>el.style.transition='', 200);
+      el.querySelector('.opt.left').classList.remove('active');
+      el.querySelector('.opt.right').classList.remove('active');
+    }
+    dx=0;
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+
+/* ================= ВЫБОР ================= */
+function choose(side, c, el){
+  if(busy) return;
+  busy = true;
+  const opt = side==='alt' ? c.alt : c[side];
+  // MRL смягчает собственные неудачные свайпы (до −25%)
+  const mrlSoft = 1 - Math.min(0.25, S.stats.morale * 0.015);
+  const fxSoft = Object.fromEntries(Object.entries(opt.fx).map(([k,v])=>[k, v<0 ? Math.round(v*mrlSoft) : v]));
+  applyFx(fxSoft);
+  let enemyFx = null, strikeBlocked = false;
+  if(M.type === 'battle' && M.pendingStrike){
+    if(opt.blk){ strikeBlocked = true; }
+    else {
+      enemyFx = { [M.pendingStrike.target]: M.pendingStrike.dmg };
+      applyFx(enemyFx);
+    }
+    M.pendingStrike = null;
+  }
+  if(M.type === 'battle'){
+    M.eProg = Math.min(100, M.eProg + 10 + curTier*2 + Math.floor(Math.random()*3)); // на высоких тирах враг торопится
+    if(opt.fx.progress > 0) M.scales.progress = Math.min(100, M.scales.progress + Math.floor(S.stats.strength/4)); // STR усиливает атаку
+    if(strikeBlocked) M.scales.progress = Math.min(100, M.scales.progress + Math.floor(S.stats.defense/3)); // отражённый щит контратакует
+  }
+  let dead = checkDeath();
+  if(!dead && M.type==='battle' && M.eProg >= 100) dead = 'outpaced';
+  // карта улетает в сторону выбора
+  el.style.transition = 'transform .35s ease, opacity .35s';
+  const dir = side==='n' ? -1 : 1;
+  el.style.transform = `translateX(${dir*500}px) rotate(${dir*25}deg)`;
+  el.style.opacity = 0;
+  renderScales();
+  // оверлей последствий
+  document.getElementById('cq-text').textContent = opt.rt;
+  document.getElementById('cq-chips').innerHTML = chipsHTML(fxSoft) + (enemyFx ? enemyChips(enemyFx) : '')
+    + (strikeBlocked ? '<span class="chip" style="color:#7ee0a0">🛡 Удар отражён</span>' : '');
+  document.getElementById('conseq').classList.add('on');
+  setTimeout(()=>{
+    document.getElementById('conseq').classList.remove('on');
+    try {
+      if(dead){ endMission(dead); return; }
+      M.idx++;
+      if(M.idx >= M.deck.length){ endMission('partial'); return; }
+      if(M.type === 'battle'){ // замах только в бою — в экспедиции и задании противника нет
+        M.pendingStrike = enemyStrike(); // противник замахивается заранее — игрок видит и решает
+        renderThreat();
+      }
+      buildDeck();
+    } finally {
+      busy = false; // разблокировка карт гарантирована даже при сбое
+    }
+  }, 1700);
+}
+
+/* ================= ИТОГ ================= */
+function endMission(cause){
+  busy = false;
+  // потери популяции за миссию: END замедляет вымирание (как в оригинале)
+  const lossPct = lossFor(M.type, M.tier);
+  S.pop = Math.max(0, S.pop - Math.round(MAXPOP * lossPct / 100));
+  let title, h3, text, dust = 0, statUp = null, coreUp = false, mut = false, statUpDelta = 0;
+  const p = M.scales.progress;
+  const failText = {
+    morale:'Мораль упала до нуля.',
+    supply:'Снабжение кончилось.',
+    population:'Мощность двигателя исчерпана.'
+  };
+  if(M.type === 'quest'){
+    h3 = 'Итог задания';
+    if(cause==='success'){
+      const t = TIERS[M.tier];
+      dust = Math.round(t.dust * 0.7);
+      mut = Math.random() < t.mutCh;
+      mutPower = 0;
+      if(mut) statUp = grantMutation(M.questStat, MUT.power[M.tier]);
+      if(mut && !statUp){ mut = false; statUp = M.questStat; }
+      else if(!mut && Math.random() < 0.35) statUp = M.questStat;
+      if(statUp){ statUpDelta = Math.min(maxOf(statUp), S.stats[statUp] + 1) - S.stats[statUp]; S.stats[statUp] = Math.min(maxOf(statUp), S.stats[statUp] + 1); }
+      title = 'Задание выполнено';
+      text = mut
+        ? 'Мутация! Цивилизация перепрыгнула несколько поколений: потолок стата поднят, рост виден сразу.'
+        : 'Цивилизация вернулась умнее и сплочённее, чем была.';
+    } else if(cause==='partial'){
+      dust = Math.round(TIERS[M.tier].dust * 0.7 * p/100);
+      title = 'Задание завершено не до конца';
+      text = `Прогресс: ${p}/100. Опыта немного, но он есть.`;
+    } else {
+      title = 'Задание провалено';
+      text = failText[cause] + ' Цивилизация вернулась ни с чем.';
+    }
+  } else if(M.type === 'battle'){
+    h3 = 'Итог боя';
+    if(cause==='success'){
+      dust = TIERS[M.tier].dust;
+      coreUp = Math.random() < TIERS[M.tier].core;
+      if(coreUp) S.cores++;
+      title = 'Победа!';
+      text = `Флот «${M.enemy.name}» отступает.` + (coreUp ? ' В трюме — Звёздное ядро!' : ' Ядро в этот раз не выпало.');
+    } else if(cause==='partial'){
+      dust = Math.round(TIERS[M.tier].dust * p/100);
+      title = 'Бой окончен без победы';
+      text = `Превосходство: ${p}/100. Противник ушёл, недобитый.`;
+    } else if(cause === 'outpaced'){
+      title = 'Поражение';
+      text = `Противник перехватил инициативу: его превосходство достигло 100 раньше вашего. Флот «${M.enemy.name}» отбил атаку.`;
+    } else {
+      title = 'Поражение';
+      text = failText[cause] + ` Флот «${M.enemy.name}» отбил атаку.`;
+    }
+  } else {
+    h3 = 'Итог экспедиции';
+    if(cause==='success'){
+      const t = TIERS[M.tier];
+      dust = Math.round(t.dust * 1.3 * (1 + S.stats.tech/60)); // TEC делает добычу жирнее
+      if(M.tier >= 3 && Math.random() < (M.tier===3 ? 0.08 : 0.15)){ coreUp = true; S.cores++; }
+      title = 'Миссия выполнена';
+      text = 'Цивилизация возвращается с триумфом. Экипажи поют, трюмы полны.'
+        + (coreUp ? ' А в одном из трюмов — Звёздное ядро!' : '');
+    } else if(cause==='partial'){
+      dust = Math.round(TIERS[M.tier].dust * 1.3 * p/100);
+      title = 'Возвращение на полпути';
+      text = `Миссия окончена без результата, но с добычей. Прогресс: ${p}/100.`;
+    } else {
+      dust = 5;
+      title = 'Миссия провалена';
+      text = failText[cause] + ' Уцелевшие возвращаются молча.';
+    }
+  }
+  S.dust += dust;
+  chronAdd(M.typeName + ' (тир ' + TN[M.tier] + ') — ' + title + ': +' + dust + ' пыли'
+    + (coreUp ? ', +1 Звёздное ядро' : '')
+    + (statUp ? (mut ? ', мутация: ' + STAT_META[statUp].tag + ' +' + mutPower : ', рост: ' + STAT_META[statUp].tag + ' +' + statUpDelta) : ''));
+  saveGame();
+  document.getElementById('end-panel').innerHTML = `
+    <h2>${title}</h2>
+    <h3>${h3}</h3>
+    <p>${text}</p>
+    <p class="dust">Пыль: +${dust}</p>
+    ${coreUp ? '<p class="dust" style="color:#9f7ae0">✦ Звёздное ядро: +1 (всего: ' + S.cores + ')</p>' : ''}
+    ${statUp ? `<p class="dust" style="color:${STAT_META[statUp].color}">${mut ? `🧬 МУТАЦИЯ! ${STAT_META[statUp].tag} максимум → ${maxOf(statUp)} (+${mutPower})` : `Стат вырос: ${STAT_META[statUp].tag} → ${S.stats[statUp]}`}</p>` : ''}
+    <p class="note">Популяция: ${fmtPop(Math.round(S.pop))} · потери за миссию ${lossPct}% ${popPct()<13?'— нужен отдых перед следующей миссией':'— можно идти дальше'}</p>
+    <button class="btn" id="btn-hub">← В центр управления</button>`;
+  M = null; // миссия завершена — цивилизация снова свободна
+  document.getElementById('btn-hub').onclick = ()=>{ renderHub(); scr('scr-hub'); };
+  scr('scr-end');
+}
+
+
+/* ================= ГАЛАКТИКА ================= */
+const GAL = {
+  parts: null, bgStars: null,
+  rot: 0.35, trot: 0.35, zoom: 1, tzoom: 1,
+  tiltX: 0.38, ttiltX: 0.38, turnY: 0, tturnY: 0,
+  raf: null, last: 0, lvl: 0, R: 320
+};
+const ARM_N = 3, WIND = 4.6, TILT = 0.38;
+GAL.shape = ['Спираль','Линза','Кольцо'][Math.floor(Math.random()*3)];
+
+function galMake(seedR){
+  // seedR: если задан — частица на краю рукава (для нового роста)
+  const arm = Math.floor(Math.random()*ARM_N);
+  let r, ang, thin, sx = 1;
+  const SH = GAL.shape;
+  if(SH === 'Кольцо'){
+    r = (seedR !== undefined) ? Math.max(GAL.R*0.62, seedR) + Math.random()*24 : GAL.R * (0.62 + 0.3*Math.random());
+    ang = Math.random()*6.283;
+    thin = 7 * (1 - 0.4*r/GAL.R);
+    if(seedR === undefined && Math.random() < 0.05){ r = 26 + Math.random()*GAL.R*0.3; thin = 9; } // редкие внутрение звёзды
+  } else if(SH === 'Линза'){
+    if(seedR !== undefined){ r = seedR + Math.random()*40; }
+    else { r = 26 + Math.pow(Math.random(), 0.55) * (GAL.R - 26); }
+    ang = Math.random()*6.283;
+    thin = 11 * (1 - 0.55*r/GAL.R);
+    sx = 1.45;
+  } else if(SH === 'Вихрь'){
+    if(seedR !== undefined){ r = seedR + Math.random()*40; }
+    else { r = 26 + Math.pow(Math.random(), 0.6) * (GAL.R - 26); }
+    const ARM5 = 5; // пять тугих рукавов, почти два оборота — ультра-редкая форма
+    ang = Math.floor(Math.random()*ARM5) * (Math.PI*2/ARM5) + r * 7.5 / GAL.R * 2.6
+          + (Math.random()-0.5) * (0.4 - 0.25*r/GAL.R) * (seedR!==undefined ? 0.8 : 1);
+    thin = 8 * (1 - 0.5*r/GAL.R);
+  } else {
+    if(seedR !== undefined){ r = seedR + Math.random()*40; }
+    else { r = 26 + Math.pow(Math.random(), 0.72) * (GAL.R - 26); }
+    ang = arm * (Math.PI*2/ARM_N) + r * WIND / GAL.R * 2.6
+          + (Math.random()-0.5) * (0.55 - 0.32*r/GAL.R) * (seedR!==undefined ? 0.8 : 1);
+    thin = 16 * (1 - 0.6*r/GAL.R);
+  }
+  const z = (Math.random()+Math.random()+Math.random()-1.5) * thin;
+  // цвет: ядро тёплое, периферия холодная
+  const t = r / GAL.R;
+  let col;
+  if(t < 0.25)      col = [255, 214, 150];
+  else if(t < 0.55) col = [235, 228, 210];
+  else              col = [150, 180, 255];
+  col = starStyle().map(col);
+  const bright = Math.random() < 0.06;
+  return {
+    x: Math.cos(ang)*r*sx, y: Math.sin(ang)*r, z,
+    sz: bright ? 1.8+Math.random()*1.6 : 0.55+Math.random()*1.1,
+    a: bright ? 0.85+Math.random()*0.15 : 0.25+Math.random()*0.55,
+    col, tw: Math.random()*6.28, tws: 0.6+Math.random()*1.6,
+    born: seedR!==undefined ? performance.now() : 0,
+    bt: t
+  };
+}
+
+function galInit(){
+  GAL.parts = [];
+  const n0 = Math.min(S.stars || GAL_START_STARS, GAL_MAX_STARS);
+  for(let i=0;i<n0;i++) GAL.parts.push(galMake()); // каждая звезда — фактическая частица
+  GAL.bgStars = [];
+  for(let i=0;i<360;i++) GAL.bgStars.push({
+    x: Math.random(), y: Math.random(),
+    sz: Math.random()<0.85 ? 0.7 : 1.3,
+    a: 0.15+Math.random()*0.5, tw: Math.random()*6.28
+  });
+}
+
+function galResize(){
+  const c = document.getElementById('galc');
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
+  c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);
+}
+
+function galLoop(now){
+  const scrEl = document.getElementById('scr-galaxy');
+  if(!scrEl.classList.contains('on')){ GAL.raf = null; return; }
+  const dt = Math.min((now - GAL.last)/1000, 0.05); GAL.last = now;
+  // автоповорот + плавный доезд зума/поворота/смещения
+  GAL.trot += 0.02 * dt * 2;
+  GAL.zoom += (GAL.tzoom - GAL.zoom) * 0.14;
+  GAL.rot  += (GAL.trot  - GAL.rot ) * 0.14;
+  GAL.tiltX += (GAL.ttiltX - GAL.tiltX) * 0.14;
+  GAL.turnY += (GAL.tturnY - GAL.turnY) * 0.14;
+
+  const c = document.getElementById('galc'), ctx = c.getContext('2d');
+  const W = c.clientWidth, H = c.clientHeight, cx = W/2, cy = H/2;
+  // фон: глубокий сине-чёрный + туманности
+  const B = bgStyle();
+  const bg = ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,B.grad[0]); bg.addColorStop(0.55,B.grad[1]); bg.addColorStop(1,B.grad[2]);
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+  let neb = ctx.createRadialGradient(W*0.22,H*0.3,0, W*0.22,H*0.3, W*0.5);
+  neb.addColorStop(0,B.neb1); neb.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle = neb; ctx.fillRect(0,0,W,H);
+  neb = ctx.createRadialGradient(W*0.8,H*0.75,0, W*0.8,H*0.75, W*0.45);
+  neb.addColorStop(0,B.neb2); neb.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle = neb; ctx.fillRect(0,0,W,H);
+  // дальние звёзды
+  const tt = now/1000;
+  for(const st of GAL.bgStars){
+    ctx.globalAlpha = st.a * (0.75 + 0.25*Math.sin(tt*1.2 + st.tw));
+    ctx.fillStyle = '#cdd8ff';
+    ctx.fillRect(st.x*W, st.y*H, st.sz, st.sz);
+  }
+  ctx.globalAlpha = 1;
+
+  const z = GAL.zoom, co = Math.cos(GAL.rot), si = Math.sin(GAL.rot);
+  const cy2 = Math.cos(GAL.turnY), sy2 = Math.sin(GAL.turnY);
+  const cx3 = Math.cos(GAL.tiltX), sx3 = Math.sin(GAL.tiltX);
+  const F = 1400; // фокус перспективы (мягкая, без вздутия краёв)
+  const boost = 1 + GAL.lvl * 0.08;
+  // ядро: свечение дышит
+  // свечение ядра растёт до потолка и не заливает диск: звёзды видны на любом уровне
+  let breath = Math.min(1.45, 0.85 + 0.15*Math.sin(tt*0.9) + Math.min(0.35, GAL.lvl*0.03));
+  if(GAL.shape==='Кольцо') breath *= 0.45; // у кольца ядро скромнее
+  const coreR = Math.min(95, 60 + GAL.lvl*4) * z;
+  let cg = ctx.createRadialGradient(cx,cy,0, cx,cy,coreR);
+  cg.addColorStop(0, `rgba(255,230,180,${0.55*breath})`);
+  cg.addColorStop(0.3, `rgba(255,200,120,${0.16*breath})`);
+  cg.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.arc(cx,cy,coreR,0,6.29); ctx.fill();
+
+  const proj = [];
+  for(const p of GAL.parts){
+    // 1) вращение диска вокруг Z, 2) поворот вокруг Y, 3) наклон вокруг X, затем перспектива
+    const rx = p.x*co - p.y*si, ry = p.x*si + p.y*co;
+    const x2 = rx*cy2 + p.z*sy2, z2 = -rx*sy2 + p.z*cy2;
+    const y3 = ry*cx3 - z2*sx3, z3 = ry*sx3 + z2*cx3;
+    const pers = Math.max(0.78, Math.min(1.3, F/(F - z3)));
+    let a = p.a * (0.8 + 0.2*Math.sin(tt*p.tws + p.tw)) * boost;
+    const age = (now - p.born)/1000;
+    if(age < 2) a = Math.min(1, a + (2-age)*0.5); // вспышка новых звёзд
+    proj.push([cx + x2*pers*z, cy + y3*pers*z, p.sz*z*pers, a*(0.55 + 0.45*pers), p.col]);
+  }
+  for(const [px,py,sz,a,col] of proj){
+    if(px<-8||px>W+8||py<-8||py>H+8) continue;
+    ctx.globalAlpha = Math.min(a,1);
+    if(sz < 1.3){ ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fillRect(px, py, sz, sz); }
+    else { ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      ctx.beginPath(); ctx.arc(px, py, sz*0.6, 0, 6.29); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+
+  // значок цивилизации дома — как в оригинале, у края диска
+  const hb = document.getElementById('gal-home');
+  if(hb){
+    const cs = civStatus();
+    const hr = (GAL.R + 30) * GAL.zoom;
+    const ang = 2.45; // верхний левый край диска
+    const hx = Math.cos(ang)*hr, hy = Math.sin(ang)*hr;
+    const hrx = hx*co - hy*si, hry = hx*si + hy*co;   // поворот диска
+    const hz2 = -hrx*sy2;                             // глубина после поворота вокруг Y
+    const hy3 = hry*cx3, hz3 = hry*sx3;               // наклон вокруг X
+    const hpers = Math.max(0.78, Math.min(1.3, F/(F - hz3)));
+    hb.style.left = (cx + hrx*cy2*hpers) + 'px';
+    hb.style.top  = (cy + hy3*hpers) + 'px';
+    const lbl = hb.querySelector('.gh-label');
+    if(lbl.textContent !== cs.label) lbl.textContent = cs.label;
+    hb.classList.toggle('busy', cs.busy);
+  }
+
+  GAL.raf = requestAnimationFrame(galLoop);
+}
+
+function openGalaxy(){
+  scr('scr-galaxy');
+  galResize();
+  if(!GAL.parts) galInit();
+  galDust(); galCollectBtn(); galCreateBtn(); galNameLbl();
+  GAL.last = performance.now();
+  if(!GAL.raf) GAL.raf = requestAnimationFrame(galLoop);
+}
+function closeGalaxy(){ renderHub(); scr('scr-hub'); }
+
+function galDust(){
+  document.getElementById('gal-dust').textContent = 'Пыль: ' + S.dust + ' · Ядра: ' + S.cores;
+}
+function galCollectBtn(){
+  const bar = document.getElementById('gal-bar'); if(!bar) return;
+  const pct = Math.min(100, Math.round((S.vault || 0) / VAULT_CAP * 100));
+  document.getElementById('gal-bar-fill').style.width = pct + '%';
+  document.getElementById('gal-bar-pct').textContent = pct + '%';
+  bar.classList.toggle('ready', S.vault >= VAULT_CAP - 0.05);
+}
+function galCreateBtn(){
+  const b = document.getElementById('gal-create'); if(!b) return;
+  b.textContent = '✦ Создать звёзды — пыли на ' + Math.floor(S.dust) + ' (' + S.stars + '/' + GAL_MAX_STARS + ')';
+  b.classList.toggle('dim', S.dust < 1 || S.stars >= GAL_MAX_STARS);
+}
+function galToast(msg){
+  const t = document.getElementById('gal-toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(galToast._t);
+  galToast._t = setTimeout(()=>t.classList.remove('on'), 2200);
+}
+document.getElementById('gal-bar').onclick = ()=>{
+  dustTick();
+  if(S.vault < 1){ galToast('Пыль ещё собирается — подожди немного'); return; }
+  const got = Math.round(S.vault);
+  S.dust += got; S.vault = 0; S.vaultLast = Date.now();
+  chronAdd('Собрано ' + got + ' пыли');
+  galDust(); galCollectBtn(); galCreateBtn(); renderHub();
+  saveGame();
+};
+document.getElementById('gal-create').onclick = ()=>{
+  dustTick();
+  const form = document.getElementById('gal-form');
+  if(!form.hidden){ form.hidden = true; return; } // повторное нажатие — закрыть форму
+  if(S.stars >= GAL_MAX_STARS){ galToast('Галактика достигла предела — ' + GAL_MAX_STARS + ' звёзд'); return; }
+  if(S.dust < 1){ galToast('Не хватает пыли — подожди, пока она накопится'); return; }
+  form.hidden = false;
+  const inp = document.getElementById('gal-amount');
+  inp.value = ''; inp.focus();
+  galCreateBtn();
+};
+document.getElementById('gal-max').onclick = ()=>{
+  dustTick();
+  const room = GAL_MAX_STARS - S.stars;
+  document.getElementById('gal-amount').value = Math.max(0, Math.min(Math.floor(S.dust), room));
+};
+document.getElementById('gal-ok').onclick = ()=>{
+  dustTick();
+  const n = Math.floor(parseInt(document.getElementById('gal-amount').value, 10));
+  if(!n || n < 1){ galToast('Введи, сколько звёзд создать'); return; }
+  if(n > Math.floor(S.dust)){ galToast('Не хватает пыли — есть только ' + Math.floor(S.dust)); return; }
+  if(S.stars + n > GAL_MAX_STARS){ galToast('Галактика выдержит ещё только ' + (GAL_MAX_STARS - S.stars) + ' звёзд'); return; }
+  S.dust -= n;
+  S.stars += n;
+  GAL.lvl = Math.min(15, Math.floor(S.stars / GAL_MAX_STARS * 15)); // уровень ядра — от фактического числа звёзд
+  S.pop = Math.min(MAXPOP, S.pop + Math.round(n * 5000000 / STARS_PER_BATCH));
+  renderHub(); // популяция на экране цивилизации тоже подрастёт
+  const nR = GAL.R - 30;
+  const RENDER_CAP = 6000; // потолок рендера: счётчик всегда фактический, частицы — до предела производительности
+  for(let i=0;i<n && GAL.parts.length < RENDER_CAP;i++) GAL.parts.push(galMake(nR)); // каждая новая звезда — на краю рукава
+  document.getElementById('gal-form').hidden = true;
+  galDust(); galCollectBtn(); galCreateBtn();
+  chronAdd('Создано ' + n + ' звёзд (' + S.stars + '/' + GAL_MAX_STARS + ')');
+  saveGame();
+};
+setInterval(()=>{ dustTick(); galCollectBtn(); }, 1000);
+setInterval(()=>{
+  regenTick();
+  const pv = document.getElementById('civ-pop');
+  if(pv) pv.textContent = fmtPop(Math.round(S.pop));
+  const pf = document.getElementById('civ-popfill');
+  if(pf) pf.style.width = popPct() + '%';
+}, 1000);
+document.getElementById('gal-back').onclick = closeGalaxy;
+addEventListener('resize', ()=>{ if(document.getElementById('scr-galaxy').classList.contains('on')) galResize(); });
+
+/* --- жесты: вращение X/Y, скрутка, масштаб, тап --- */
+(function(){
+  const c = document.getElementById('galc');
+  const pts = new Map();
+  let start = null;
+  const pinch = () => {
+    const [a,b] = [...pts.values()];
+    return { d: Math.hypot(a.x-b.x, a.y-b.y), ang: Math.atan2(b.y-a.y, b.x-a.x) };
+  };
+  c.addEventListener('contextmenu', e => e.preventDefault()); // ПКМ управляет скруткой, меню не мешает
+  c.addEventListener('pointerdown', e => {
+    c.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    const spin = e.button === 2 || e.ctrlKey; // ПКМ или Ctrl+ЛКМ — скрутка диска
+    if(pts.size === 1) start = { t: performance.now(), x:e.clientX, y:e.clientY, spin, moved:false };
+  });
+  c.addEventListener('pointermove', e => {
+    if(!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId);
+    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(pts.size >= 2){
+      if(start) start.two = true;
+      const p0 = pinch();
+      if(c._lastPinch){
+        GAL.tzoom = Math.min(3, Math.max(0.5, GAL.tzoom * p0.d / c._lastPinch.d));
+        let da = p0.ang - c._lastPinch.ang;
+        if(da > Math.PI) da -= 2*Math.PI; if(da < -Math.PI) da += 2*Math.PI;
+        GAL.trot += da; // скрутка двумя пальцами — по/против часовой
+      }
+      c._lastPinch = p0;
+    } else if(pts.size === 1 && start && !start.two){
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if(start.spin){
+        GAL.trot += dx * 0.006; // скрутка: по часовой вправо, против — влево
+      } else {
+        GAL.tturnY += dx * 0.005; // влево-вправо — поворот вокруг оси Y
+        GAL.ttiltX += dy * 0.005; // вверх-вниз — наклон вокруг оси X
+        GAL.ttiltX = Math.max(-1.45, Math.min(1.45, GAL.ttiltX));
+      }
+      if(Math.hypot(e.clientX-start.x, e.clientY-start.y) > 10) start.moved = true;
+    }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    if(pts.size < 2) c._lastPinch = null;
+    if(pts.size === 0 && start && !start.two && !start.moved
+       && performance.now() - start.t < 350){
+      galToast(['Значок у края диска — ваша цивилизация. Нажмите на него, чтобы открыть карточку',
+        'Пыль копится, пока цивилизация работает и отдыхает',
+        'Развитие галактики расходует пыль и усиливает свечение ядра'][Math.floor(Math.random()*3)]);
+    }
+    if(pts.size === 0) start = null;
+  };
+  c.addEventListener('pointerup', up);
+  c.addEventListener('pointercancel', up);
+  c.addEventListener('wheel', e => {
+    e.preventDefault();
+    GAL.tzoom = Math.min(3, Math.max(0.5, GAL.tzoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+  }, {passive:false});
+})();
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>t.classList.remove('on'), 2200);
+}
+
+/* ===== TELEGRAM MINI APP ===== */
+const TMA = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+if(TMA){
+  TMA.ready(); TMA.expand();
+  try{ TMA.setHeaderColor('#0a0a1a'); TMA.setBackgroundColor('#050510'); }catch(e){}
+  try{ TMA.disableVerticalSwipes && TMA.disableVerticalSwipes(); }catch(e){}
+}
+
+/* СТАРТ */
+loadGame();
+dustTick(); galCollectBtn(); galCreateBtn();
+renderHub();
+addEventListener('pagehide', saveGame);
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) saveGame(); });
+document.getElementById('m-exit').onclick = ()=>{ renderHub(); scr('scr-hub'); };
+document.getElementById('btn-chron-back').onclick = ()=>{ openGalaxy(); };
+const chronPill = document.getElementById('chron-pill');
+if(chronPill) chronPill.onclick = ()=>{ renderChron(); scr('scr-chron'); };
+const htEl = document.getElementById('gal-hint-text');
+if(htEl) htEl.textContent = matchMedia('(pointer:coarse)').matches
+  ? ' · один палец — вращение · два пальца — скрутка · щипок — масштаб'
+  : ' · ЛКМ — вращение · ПКМ или Ctrl+ЛКМ — скрутка · колесо — масштаб';
+document.getElementById('gal-home').onclick = ()=>{ openCiv('galaxy'); };
+openGalaxy(); // галактика — стартовый экран
+const shEl = document.getElementById('gal-shape-name');
+if(shEl) shEl.textContent = (S.galName ? S.galName + ' · ' : '') + GAL.shape;
+</script>
+</body>
+</html>
